@@ -934,7 +934,7 @@ const LETTER_REASONS = {
 const LETTER_SIG = { ar: 'إدارة المكتب', en: 'The Management', ur: 'دفتر انتظامیہ', bn: 'ব্যবস্থাপনা' };
 const LETTER_SIGN_LABEL = { ar: 'التوقيع', en: 'Signature', ur: 'دستخط', bn: 'স্বাক্ষর' };
 const LETTER_STAMP_LABEL = { ar: 'الختم', en: 'Stamp', ur: 'مہر', bn: 'সিল' };
-const LETTER_TYPE_LABELS = { renewal: 'نهاية إيجار وزيادة عند التجديد', increase: 'زيادة القيمة الإيجارية', eviction: 'إخلاء الوحدة', clearance: 'إخلاء طرف — إقرار المستأجر' };
+const LETTER_TYPE_LABELS = { renewal: 'نهاية إيجار وزيادة عند التجديد', increase: 'زيادة القيمة الإيجارية', eviction: 'إخلاء الوحدة', clearance: 'إخلاء طرف — إقرار المستأجر', mgmt: 'عقد إدارة أملاك' };
 // تحديث 76: توقيع المستأجر وتاريخه في ذيل إقرار إخلاء الطرف (يوقّع المستأجر لا المكتب)
 const LETTER_TENANT_SIG_LABEL = { ar: 'توقيع المستأجر', en: "Tenant's signature", ur: 'کرایہ دار کے دستخط', bn: 'ভাড়াটিয়ার স্বাক্ষর' };
 const LETTER_DATE_LABEL = { ar: 'التاريخ', en: 'Date', ur: 'تاریخ', bn: 'তারিখ' };
@@ -974,6 +974,35 @@ function letterText(lang, type, d) {
   const endDate = letterDualDate(d.endDate, lang);
   const effDate = letterDualDate(d.effDate, lang);
   const vacateDate = letterDualDate(d.vacateDate, lang);
+  if (type === 'mgmt') {
+    // تحديث 79 — عقد إدارة أملاك بين المكتب (الطرف الثاني) والمالك (الطرف الأول)،
+    // بنص وبنود نسخة عبده حرفياً؛ النسب (إدارة/خدمات/تحصيل قضائي) ودورة التحويل
+    // وبيانات العقار والصك متغيرات من النموذج، والباقي ثابت. عربي فقط (عقد قانوني)،
+    // والتوقيع للطرفين معاً
+    const deedDate = letterDualDate(d.deedDate, lang);
+    const propLine = `عقار الطرف الأول «${d.propertyName}»${d.district ? ` الواقع في حي ${d.district}` : ''}${d.deedNo ? `، صك رقم ${d.deedNo} بتاريخ ${deedDate}` : ''}${d.areaM ? `، مساحته ${d.areaM} متر مربع` : ''}${d.propDesc ? `، عبارة عن ${d.propDesc}` : ''}`;
+    return { title: 'عقد إدارة أملاك', dualSig: true, paras: [
+      '##موضوع العقد',
+      `بعون الله تم الاتفاق بين الطرفين الموضحة بياناتهما أدناه على أن يقوم الطرف الثاني بإدارة ${propLine}.`,
+      '##مدة العقد',
+      'مدة العقد سنة هجرية تبدأ من تاريخ توقيع العقد ويتجدد لمدة مماثلة تلقائياً ما لم يُخطر أحد الطرفين الآخر بعدم رغبته قبل 30 يوماً من تاريخ نهاية العقد.',
+      '##التزامات الطرف الأول',
+      '1- يلتزم بإخطار الطرف الثاني بأي تغيير ينوي القيام به لتحسين المبنى بوقت كافٍ لكي يُخبر المستأجرين والتأكيد عليهم بذلك.',
+      '2- يلتزم في حالة رغبته في بيع ملكه المذكور سابقاً بإخطار الطرف الثاني بمدة كافية ليتم إخطار المستأجرين بذلك، وكذا عند رغبته بعدم تجديد أي عقد منتهٍ بمدة 60 يوماً.',
+      `3- الموافقة على خصم ${d.mgmtPct}% من إيراد أي إيجار يتم تحصيله مقابل إدارته للعقار.`,
+      `4- يتم إضافة ${d.servicesPct}% على قيمة إيجار الوحدة السكنية مقابل خدمات المكتب.`,
+      '##التزامات الطرف الثاني',
+      '1- على الطرف الثاني بذل كافة الجهود لتأجير ما يشغر من وحدات العقار أولاً بأول.',
+      '2- اقتراح تعديل الإيجار بالزيادة أو النقصان كتابياً للطرف الأول وأخذ الموافقة كتابياً على ذلك.',
+      '3- عمل عقود الإيجار وتوثيقها بنظام إيجار.',
+      '4- مراجعة فواتير الكهرباء والمياه والتأكد من تصفيتها عند خروج المستأجر.',
+      '5- تحصيل الإيجارات المستحقة وعمل كشف حساب واضح ومفصل يشمل المبالغ المستلمة والمتأخرة إن وجدت.',
+      '6- متابعة صيانة المبنى وكافة مرافقه ونحوها على حساب الطرف الأول.',
+      '7- تسليم الوحدات للمستأجرين سليمة واستلامها منهم بنفس الحال وخصم ما يلحق بها من ضرر من التأمين.',
+      `8- في حال تخلف أحد المستأجرين وتعذر التحصيل بالطرق الودية يقوم بالمطالبة بالإيجارات عبر الجهات المختصة، ويتم استقطاع ${d.legalPct}% من كامل المبلغ الذي تم تحصيله من المستأجر عبر الجهات المختصة كما هو مشار إليه سابقاً.`,
+      `9- يتم تحويل التحصيل ${d.cycleLabel || 'كل ستة أشهر'}.`,
+    ] };
+  }
   if (type === 'clearance') {
     // تحديث 76 — إقرار من المستأجر نفسه (بنص عبده): أخلى برغبته دون تدخل من
     // المكتب أو المالك، ويتعهد بسداد وتصفية كافة المستحقات حتى تاريخ الإخلاء؛
@@ -1099,28 +1128,30 @@ function ltDateIso(dateId, p) {
 }
 function unformatNum(s) { return String(s || '').replace(/[^\d.]/g, ''); }
 let editingLetterId = null;
-function letterForm(contractId, editRow, forceManual) {
+function letterForm(contractId, editRow, forceManual, forceType) {
   const c = contractId ? CACHE.contracts.find((x) => x.id === Number(contractId)) : null;
   let ed = {};
   if (editRow) { try { ed = JSON.parse(editRow.data || '{}'); } catch (e) { ed = {}; } }
   // تحديث 76: إخلاء الطرف يقبل إدخالاً يدوياً بلا عقد (من تبويب الخطابات أو باختيار الوضع اليدوي)
-  const manualCapable = !!c || !!forceManual || (editRow && editRow.type === 'clearance');
+  // تحديث 79: عقد إدارة الأملاك أيضاً بلا عقد مستأجر — يُفتح من تبويب الخطابات (forceType)
+  const manualCapable = !!c || !!forceManual || !!forceType || (editRow && (editRow.type === 'clearance' || editRow.type === 'mgmt'));
   if (!c && !manualCapable) return;
-  const manual0 = !!forceManual || ed.manual === '1' || !c;
+  const manual0 = !!forceManual || ed.manual === '1' || (!c && !forceType);
   const today = todayStr();
   editingLetterId = editRow ? editRow.id : null;
-  const type0 = editRow ? editRow.type : (c ? 'renewal' : 'clearance');
+  const type0 = editRow ? editRow.type : (forceType || (c ? 'renewal' : 'clearance'));
   const langs0 = editRow ? String(editRow.lang2 || '').split(',') : [];
   const sel = (v) => (type0 === v ? ' selected' : '');
   const chk = (l) => (langs0.includes(l) ? ' checked' : '');
   const disp = (t) => (type0 === t ? '' : ' class="hidden"');
-  openModal(`📄 ${editRow ? `تعديل خطاب رقم ${editRow.id}` : (c ? `خطاب للمستأجر: ${esc(c.tenant_name)}` : 'إخلاء طرف — إدخال يدوي')}`, `
-    ${c ? `<p class="muted">خطاب رسمي للمستأجر — الوحدة ${esc(c.unit_name)} · ${esc(c.property_name)} · قيمة العقد الحالية: ${money(c.rent_amount)} سنوياً</p>` : '<p class="muted">إقرار إخلاء طرف لمستأجر غير مسجل بعقد في البرنامج — اكتب بياناته يدوياً وستُحفظ مع الخطاب.</p>'}
+  openModal(`📄 ${editRow ? `تعديل خطاب رقم ${editRow.id}` : (c ? `خطاب للمستأجر: ${esc(c.tenant_name)}` : (type0 === 'mgmt' ? 'عقد إدارة أملاك — بين المكتب والمالك' : 'إخلاء طرف — إدخال يدوي'))}`, `
+    ${c ? `<p class="muted">خطاب رسمي للمستأجر — الوحدة ${esc(c.unit_name)} · ${esc(c.property_name)} · قيمة العقد الحالية: ${money(c.rent_amount)} سنوياً</p>` : (type0 === 'mgmt' ? '<p class="muted">عقد بين المكتب (الطرف الثاني) والمالك (الطرف الأول) بنودُه ثابتة من نسختك — املأ بيانات العقار والمالك والنسب وسيُحفظ في الخطابات.</p>' : '<p class="muted">إقرار إخلاء طرف لمستأجر غير مسجل بعقد في البرنامج — اكتب بياناته يدوياً وستُحفظ مع الخطاب.</p>')}
     <label>نوع الخطاب<select id="ltType">
       <option value="renewal"${sel('renewal')}${c ? '' : ' disabled'}>نهاية الإيجار وزيادة عند التجديد</option>
       <option value="increase"${sel('increase')}${c ? '' : ' disabled'}>زيادة القيمة الإيجارية</option>
       <option value="eviction"${sel('eviction')}${c ? '' : ' disabled'}>إخلاء الوحدة</option>
       <option value="clearance"${sel('clearance')}>إخلاء طرف — إقرار المستأجر</option>
+      <option value="mgmt"${sel('mgmt')}>عقد إدارة أملاك (بين المكتب والمالك)</option>
     </select></label>
     <label>تقويم إدخال التواريخ<select id="ltCal">
       <option value="gregorian" selected>ميلادي</option>
@@ -1163,8 +1194,30 @@ function letterForm(contractId, editRow, forceManual) {
       <label>تاريخ الإخلاء<input id="ltClrDate" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.vacateDate) : today)}"><span id="ltClrDateH" style="display:none;gap:4px;align-items:center"><input id="ltClrDateHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltClrDateHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltClrDateHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
       <p class="muted" style="margin:-4px 0 10px">إقرار يوقّعه المستأجر نفسه: أخلى برغبته دون تدخل من المكتب أو المالك، ويتعهد بسداد وتصفية كافة المستحقات حتى تاريخ الإخلاء.</p>
     </div>
-    <label>لغات إضافية مع العربية (تقدر تختار أكتر من لغة)</label>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 10px">
+    <div id="ltMgmt"${disp('mgmt')}>
+      <label>اختر عقاراً مسجلاً (اختياري — يملأ الاسم والمالك تلقائياً)<select id="ltMgmtPropSel">
+        <option value="">— إدخال يدوي —</option>
+        ${(CACHE.properties || []).map((p) => `<option value="${p.id}"${editRow && String(ed.propertyId) === String(p.id) ? ' selected' : ''}>${esc(p.name)}${p.owner_name ? ` — ${esc(p.owner_name)}` : ''}</option>`).join('')}
+      </select></label>
+      <label>اسم العقار<input id="ltMgmtPropName" type="text" placeholder="مثال: عمارة العرنوس" value="${esc(editRow ? (ed.propertyName || '') : '')}"></label>
+      <label>اسم المالك (الطرف الأول)<input id="ltMgmtOwner" type="text" placeholder="اسم المالك كما سيظهر في العقد" value="${esc(editRow ? (ed.ownerName || '') : '')}"></label>
+      <label>رقم هوية المالك<input id="ltMgmtOwnerId" type="text" placeholder="رقم الهوية / الإقامة" value="${esc(editRow ? (ed.ownerId || '') : '')}"></label>
+      <label>جوال المالك (للإرسال واتساب — لا يظهر في العقد)<input id="ltMgmtOwnerPhone" type="text" placeholder="05xxxxxxxx" value="${esc(editRow ? (ed.ownerPhone || '') : '')}"></label>
+      <label>الحي<input id="ltMgmtDistrict" type="text" placeholder="مثال: الشميسي" value="${esc(editRow ? (ed.district || '') : '')}"></label>
+      <label>رقم الصك<input id="ltMgmtDeedNo" type="text" placeholder="رقم صك الملكية" value="${esc(editRow ? (ed.deedNo || '') : '')}"></label>
+      <label>تاريخ الصك<input id="ltDeedDate" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.deedDate) : '')}"><span id="ltDeedDateH" style="display:none;gap:4px;align-items:center"><input id="ltDeedDateHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltDeedDateHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltDeedDateHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
+      <label>المساحة (متر مربع)<input id="ltMgmtArea" type="text" placeholder="مثال: 103.48" value="${esc(editRow ? (ed.areaM || '') : '')}"></label>
+      <label>وصف العقار<input id="ltMgmtDesc" type="text" placeholder="مثال: بيت 3 أدوار" value="${esc(editRow ? (ed.propDesc || '') : '')}"></label>
+      <label>نسبة الإدارة — خصم من الإيجار المحصّل (%)<input id="ltMgmtPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.mgmtPct || '5') : '5')}"></label>
+      <label>نسبة خدمات المكتب — تُضاف على إيجار الوحدة (%)<input id="ltMgmtSvcPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.servicesPct || '5') : '5')}"></label>
+      <label>نسبة التحصيل عبر الجهات المختصة (%)<input id="ltMgmtLegalPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.legalPct || '10') : '10')}"></label>
+      <label>تحويل التحصيل للمالك<select id="ltMgmtCycle">
+        ${['شهرياً', 'كل ثلاثة أشهر', 'كل ستة أشهر'].map((x) => `<option value="${x}"${(editRow ? ed.cycleLabel : 'كل ستة أشهر') === x ? ' selected' : ''}>${x}</option>`).join('')}
+      </select></label>
+      <p class="muted" style="margin:-4px 0 10px">بنود العقد ثابتة من نسختك: مدة سنة هجرية تتجدد تلقائياً، التزامات الطرف الأول 4 بنود، والتزامات الطرف الثاني 9 بنود — والنسب اللي فوق بتتركب مكانها في البنود.</p>
+    </div>
+    <label id="ltLangsLabel">لغات إضافية مع العربية (تقدر تختار أكتر من لغة)</label>
+    <div id="ltLangsRow" style="display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 10px">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltLangEn" style="width:auto"${chk('en')}> English</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltLangUr" style="width:auto"${chk('ur')}> اردو</label>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltLangBn" style="width:auto"${chk('bn')}> বাংলা (بنغالي)</label>
@@ -1173,12 +1226,28 @@ function letterForm(contractId, editRow, forceManual) {
       <button class="btn primary" onclick="showLetter(${c ? c.id : 'null'})">${editRow ? 'حفظ التعديل وعرض الخطاب' : 'عرض الخطاب وحفظه'}</button>
     </div>
     <p class="muted" style="font-size:12px">${editRow ? 'التعديل هيتخزن على نفس الخطاب — مش هيتعمل خطاب جديد.' : 'يُحفظ الخطاب تلقائياً عند عرضه — تجده في تبويب «الخطابات».'}</p>`);
-  $('#ltType').addEventListener('change', (e) => {
-    const v = e.target.value;
+  const ltTypeSync = () => {
+    const v = $('#ltType').value;
     $('#ltRenewal').classList.toggle('hidden', v !== 'renewal');
     $('#ltIncrease').classList.toggle('hidden', v !== 'increase');
     $('#ltEviction').classList.toggle('hidden', v !== 'eviction');
     $('#ltClearance').classList.toggle('hidden', v !== 'clearance');
+    $('#ltMgmt').classList.toggle('hidden', v !== 'mgmt');
+    // تحديث 79: عقد الإدارة عربي فقط — إخفاء اختيار اللغات الإضافية عند اختياره
+    const lgL = document.getElementById('ltLangsLabel'), lgR = document.getElementById('ltLangsRow');
+    if (lgL) lgL.classList.toggle('hidden', v === 'mgmt');
+    if (lgR) lgR.classList.toggle('hidden', v === 'mgmt');
+  };
+  $('#ltType').addEventListener('change', ltTypeSync);
+  ltTypeSync();
+  // تحديث 79: اختيار عقار مسجل في عقد الإدارة يملأ اسم العقار والمالك تلقائياً
+  const mgmtSel = document.getElementById('ltMgmtPropSel');
+  if (mgmtSel) mgmtSel.addEventListener('change', () => {
+    const p = (CACHE.properties || []).find((x) => String(x.id) === String(mgmtSel.value));
+    if (!p) return;
+    document.getElementById('ltMgmtPropName').value = p.name || '';
+    if (p.owner_name) document.getElementById('ltMgmtOwner').value = p.owner_name;
+    if (p.owner_phone) document.getElementById('ltMgmtOwnerPhone').value = p.owner_phone;
   });
   // تحديث 76: تبديل وضع إخلاء الطرف (من العقد / يدوي) يظهر أو يخفي حقول الإدخال اليدوي
   const clrModeSync = () => { const m = document.getElementById('ltClrModeManual'); const f = document.getElementById('ltManualFields'); if (m && f) f.classList.toggle('hidden', !m.checked); };
@@ -1199,7 +1268,7 @@ function letterForm(contractId, editRow, forceManual) {
     if (hd && hm && hy) { hd.value = hp.d; hm.value = hp.m; hy.value = hp.y; }
   });
   // تقويم إدخال التواريخ: التبديل بين الميلادي والهجري مع مزامنة القيم بينهما
-  const ltPairs = [['ltEnd', 'ltEnd'], ['ltFrom', 'ltFrom'], ['ltDate', 'ltDate'], ['ltClrDate', 'ltClrDate']];
+  const ltPairs = [['ltEnd', 'ltEnd'], ['ltFrom', 'ltFrom'], ['ltDate', 'ltDate'], ['ltClrDate', 'ltClrDate'], ['ltDeedDate', 'ltDeedDate']];
   const ltSyncH = (dateId, p) => { const iso = document.getElementById(dateId).value; if (!iso) return; const hp = isoToHijriParts(iso); document.getElementById(p + 'Hd').value = hp.d; document.getElementById(p + 'Hm').value = hp.m; document.getElementById(p + 'Hy').value = hp.y; };
   const ltSyncG = (dateId, p) => { const iso = hijriToIso(document.getElementById(p + 'Hy').value, document.getElementById(p + 'Hm').value, document.getElementById(p + 'Hd').value); if (iso) document.getElementById(dateId).value = iso; };
   $('#ltCal').addEventListener('change', (e) => {
@@ -1219,16 +1288,20 @@ function renderLetterDoc(type, lang2Csv, d, s) {
     const dir = (lang === 'en' || lang === 'bn') ? 'ltr' : 'rtl';
     const align = dir === 'ltr' ? 'left' : 'right';
     // تحديث 77 (بطلب عبده): في إخلاء الطرف تظهر قيم الاسم والوحدة والعقار بخط عريض مميز
-    const boldVals = type === 'clearance' ? [d.tenantName, d.unitName, d.propertyName].map((v) => String(v || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length) : [];
+    // تحديث 79: نفس التمييز لاسم المالك والعقار في عقد إدارة الأملاك
+    const boldVals = type === 'clearance' ? [d.tenantName, d.unitName, d.propertyName].map((v) => String(v || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+      : type === 'mgmt' ? [d.ownerName, d.propertyName].map((v) => String(v || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length) : [];
     const paraHtml = (p) => { let h = esc(p); for (const v of boldVals) h = h.split(esc(v)).join(`<strong>${esc(v)}</strong>`); return h; };
-    const footer = L.tenantSig
+    const footer = L.dualSig
+      ? `<div class="letter-stamp-row" style="justify-content:space-between;gap:28px"><div>الطرف الأول (المالك)<br>الاسم: <strong>${esc(d.ownerName || '')}</strong><br>رقم الهوية: ${esc(d.ownerId || '')}<br>التوقيع: ____________</div><div>الطرف الثاني (المكتب)<br>الاسم: ${esc(s.company_name || d.company || '')}<br><br>التوقيع: ____________</div></div>`
+      : L.tenantSig
       ? `<div class="letter-stamp-row"><div>${esc(LETTER_TENANT_SIG_LABEL[lang] || LETTER_TENANT_SIG_LABEL.ar)}: ____________</div><div>${esc(LETTER_DATE_LABEL[lang] || LETTER_DATE_LABEL.ar)}: ____________</div></div>`
       : L.stampRow
       ? `<div class="letter-stamp-row"><div>${esc(LETTER_STAMP_LABEL[lang] || LETTER_STAMP_LABEL.ar)}: ____________</div><div>${esc(LETTER_SIGN_LABEL[lang] || LETTER_SIGN_LABEL.ar)}: ____________</div></div>`
       : `<div class="letter-sig">${esc(LETTER_SIG[lang] || LETTER_SIG.ar)}${s.company_name ? `<br>${esc(s.company_name)}` : ''}<br>${esc(LETTER_SIGN_LABEL[lang] || LETTER_SIGN_LABEL.ar)}: ____________</div>`;
     return `<div dir="${dir}" style="text-align:${align}">
       <h2>${esc(L.title)}</h2>
-      ${L.paras.map((p) => `<p>${paraHtml(p)}</p>`).join('')}
+      ${L.paras.map((p) => p.startsWith('##') ? `<p class="letter-h">${esc(p.slice(2))}</p>` : `<p>${paraHtml(p)}</p>`).join('')}
       ${footer}
     </div>`;
   };
@@ -1242,7 +1315,7 @@ function renderLetterDoc(type, lang2Csv, d, s) {
   </div>`;
 }
 function letterPlainText(type, lang2Csv, d, s) {
-  const plain = (lang) => { const L = letterText(lang, type, d); const tail = L.tenantSig ? `${LETTER_TENANT_SIG_LABEL[lang] || LETTER_TENANT_SIG_LABEL.ar}: ____________   ${LETTER_DATE_LABEL[lang] || LETTER_DATE_LABEL.ar}: ____________` : `${LETTER_SIG[lang] || LETTER_SIG.ar}${s.company_name ? ` — ${s.company_name}` : ''}`; return `${L.title}\n\n${L.paras.join('\n\n')}\n${tail}`; };
+  const plain = (lang) => { const L = letterText(lang, type, d); const tail = L.dualSig ? `الطرف الأول (المالك): ${d.ownerName || ''} — رقم الهوية: ${d.ownerId || ''} — التوقيع: ____________\nالطرف الثاني (المكتب): ${s.company_name || d.company || ''} — التوقيع: ____________` : L.tenantSig ? `${LETTER_TENANT_SIG_LABEL[lang] || LETTER_TENANT_SIG_LABEL.ar}: ____________   ${LETTER_DATE_LABEL[lang] || LETTER_DATE_LABEL.ar}: ____________` : `${LETTER_SIG[lang] || LETTER_SIG.ar}${s.company_name ? ` — ${s.company_name}` : ''}`; return `${L.title}\n\n${L.paras.map((p) => p.startsWith('##') ? p.slice(2) : p).join('\n\n')}\n${tail}`; };
   const extras = String(lang2Csv || '').split(',').map((x) => x.trim()).filter(Boolean);
   return [plain('ar'), ...extras.map((l) => plain(l))].join('\n\n————————\n\n');
 }
@@ -1250,26 +1323,29 @@ let lastSavedLetterKey = '';
 async function showLetter(contractId) {
   const type = $('#ltType').value;
   // تحديث 76: إخلاء الطرف بالوضع اليدوي لا يحتاج عقداً — البيانات من الحقول اليدوية
+  // تحديث 79: عقد إدارة الأملاك أيضاً بلا عقد مستأجر — الطرفان هما المالك والمكتب
+  const isMgmt = type === 'mgmt';
   const manual = type === 'clearance' && document.getElementById('ltClrModeManual') && document.getElementById('ltClrModeManual').checked;
-  const c = manual ? null : CACHE.contracts.find((x) => x.id === Number(contractId));
-  if (!manual && !c) return;
+  const c = (manual || isMgmt) ? null : CACHE.contracts.find((x) => x.id === Number(contractId));
+  if (!manual && !isMgmt && !c) return;
   if (manual && !document.getElementById('ltMName').value.trim()) { alert('من فضلك اكتب اسم المستأجر أولاً'); return; }
+  if (isMgmt && (!document.getElementById('ltMgmtOwner').value.trim() || !document.getElementById('ltMgmtPropName').value.trim())) { alert('من فضلك اكتب اسم المالك واسم العقار أولاً'); return; }
   const t = c ? (CACHE.tenants.find((x) => x.id === c.tenant_id) || {}) : {};
   const s = CACHE.settings || {};
   const langs = [];
   if ($('#ltLangEn').checked) langs.push('en');
   if ($('#ltLangUr').checked) langs.push('ur');
   if ($('#ltLangBn').checked) langs.push('bn');
-  const lang2 = langs.join(',');
+  const lang2 = isMgmt ? '' : langs.join(',');
   const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
   const prop = c ? ((CACHE.properties || []).find((p) => p.id === c.property_id) || {}) : {};
   const newVal = type === 'renewal' ? $('#ltNewR').value : (type === 'increase' ? $('#ltNew').value : '');
   if ((type === 'renewal' || type === 'increase') && !(Number(newVal) > 0)) { alert('من فضلك أدخل قيمة الإيجار السنوية الجديدة أولاً'); return; }
   const d = {
-    tenantName: manual ? document.getElementById('ltMName').value.trim() : c.tenant_name,
-    unitName: manual ? document.getElementById('ltMUnit').value.trim() : c.unit_name,
-    propertyName: manual ? document.getElementById('ltMProp').value.trim() : c.property_name,
-    ownerName: prop.owner_name || '', company: s.company_name || 'سليمان الحصين للعقارات',
+    tenantName: manual ? document.getElementById('ltMName').value.trim() : (c ? c.tenant_name : ''),
+    unitName: manual ? document.getElementById('ltMUnit').value.trim() : (c ? c.unit_name : ''),
+    propertyName: isMgmt ? document.getElementById('ltMgmtPropName').value.trim() : (manual ? document.getElementById('ltMProp').value.trim() : c.property_name),
+    ownerName: isMgmt ? document.getElementById('ltMgmtOwner').value.trim() : (prop.owner_name || ''), company: s.company_name || 'سليمان الحصين للعقارات',
     cycle: c ? c.cycle : '', oldAmount: fmtN(c ? c.rent_amount : 0), newAmount: fmtN(newVal),
     endDate: fmtGregFull(ltDateIso('ltEnd', 'ltEnd')),
     effDate: fmtGregFull(ltDateIso('ltFrom', 'ltFrom')),
@@ -1282,7 +1358,19 @@ async function showLetter(contractId) {
     // تحديث 76: بيانات إخلاء الطرف — الوضع اليدوي والمنطقة والحي
     manual: manual ? '1' : '',
     area: type === 'clearance' ? document.getElementById('ltArea').value.trim() : '',
-    district: type === 'clearance' ? document.getElementById('ltDistrict').value.trim() : '',
+    district: type === 'clearance' ? document.getElementById('ltDistrict').value.trim() : (isMgmt ? document.getElementById('ltMgmtDistrict').value.trim() : ''),
+    // تحديث 79: بيانات عقد إدارة الأملاك — المالك والصك والنسب ودورة التحويل
+    ownerId: isMgmt ? document.getElementById('ltMgmtOwnerId').value.trim() : '',
+    ownerPhone: isMgmt ? document.getElementById('ltMgmtOwnerPhone').value.trim() : '',
+    deedNo: isMgmt ? document.getElementById('ltMgmtDeedNo').value.trim() : '',
+    deedDate: isMgmt ? fmtGregFull(ltDateIso('ltDeedDate', 'ltDeedDate')) : '',
+    areaM: isMgmt ? document.getElementById('ltMgmtArea').value.trim() : '',
+    propDesc: isMgmt ? document.getElementById('ltMgmtDesc').value.trim() : '',
+    mgmtPct: isMgmt ? (document.getElementById('ltMgmtPct').value || '5') : '',
+    servicesPct: isMgmt ? (document.getElementById('ltMgmtSvcPct').value || '5') : '',
+    legalPct: isMgmt ? (document.getElementById('ltMgmtLegalPct').value || '10') : '',
+    cycleLabel: isMgmt ? document.getElementById('ltMgmtCycle').value : '',
+    propertyId: isMgmt ? document.getElementById('ltMgmtPropSel').value : '',
   };
   const doc = renderLetterDoc(type, lang2, d, s);
   const waText = letterPlainText(type, lang2, d, s);
@@ -1313,7 +1401,7 @@ async function showLetter(contractId) {
     } catch (e) { savedNote = '<p class="error" style="font-size:12px">تعذّر حفظ الخطاب (ظهر لك للطباعة والإرسال فقط).</p>'; }
   }
   const waBtn = `<button class="btn" onclick="shareDocPdf()">📤 إرسال الخطاب PDF واتساب</button>`;
-  setDocPdf(`خطاب-${(c ? c.tenant_name : d.tenantName) || 'مستأجر'}.pdf`, t.phone || '');
+  setDocPdf(`خطاب-${(c ? c.tenant_name : (d.tenantName || d.ownerName)) || 'مستأجر'}.pdf`, t.phone || d.ownerPhone || '');
   openModal(LETTER_TYPE_LABELS[type] || 'خطاب للمستأجر', doc + `
     <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waBtn}</div>${savedNote}`);
   $('#printArea').innerHTML = doc;
@@ -1327,13 +1415,13 @@ async function viewLetters() {
   const counts = { active: sorted.filter((r) => !r.archived).length, archived: sorted.filter((r) => r.archived).length, all: sorted.length };
   const visible = sorted.filter((r) => LETTERS_FILTER === 'all' ? true : LETTERS_FILTER === 'archived' ? !!r.archived : !r.archived);
   const dataOf = (r) => { try { return JSON.parse(r.data || '{}'); } catch (e) { return {}; } };
-  const tenantNameOf = (r) => { const x = (CACHE.tenants || []).find((y) => y.id === Number(r.tenant_id)); return x ? x.name : (dataOf(r).tenantName || ''); };
-  const unitLabelOf = (r) => { const cc = (CACHE.contracts || []).find((x) => x.id === Number(r.contract_id)); if (cc) return `${cc.unit_name} — ${cc.property_name}`; const dd = dataOf(r); return dd.unitName ? `${dd.unitName} — ${dd.propertyName || ''}` : ''; };
+  const tenantNameOf = (r) => { const x = (CACHE.tenants || []).find((y) => y.id === Number(r.tenant_id)); return x ? x.name : (dataOf(r).tenantName || dataOf(r).ownerName || ''); };
+  const unitLabelOf = (r) => { const cc = (CACHE.contracts || []).find((x) => x.id === Number(r.contract_id)); if (cc) return `${cc.unit_name} — ${cc.property_name}`; const dd = dataOf(r); return dd.unitName ? `${dd.unitName} — ${dd.propertyName || ''}` : (dd.propertyName || ''); };
   const langLabel = (csv) => String(csv || '').split(',').filter(Boolean).map((l) => ({ en: 'English', ur: 'اردو', bn: 'বাংলা' })[l] || l).join(' + ');
   const chip = (key, label) => `<button class="btn small ${LETTERS_FILTER === key ? 'primary' : ''}" onclick="LETTERS_FILTER='${key}';viewLetters()">${label} (${counts[key]})</button>`;
   main().innerHTML = `
     <div class="section">
-      <div class="section-head"><h3>📄 الخطابات المحفوظة</h3><button class="btn primary" onclick="letterForm(null, null, true)">+ إخلاء طرف (إدخال يدوي)</button></div>
+      <div class="section-head"><h3>📄 الخطابات المحفوظة</h3><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="letterForm(null, null, false, 'mgmt')">+ عقد إدارة أملاك</button><button class="btn primary" onclick="letterForm(null, null, true)">+ إخلاء طرف (إدخال يدوي)</button></span></div>
       <p class="muted">كل خطاب تعرضه من ملف مستأجر أو من العقود يُحفظ هنا تلقائياً — تقدر تعدّله أو تأرشفه أو تحذفه وترجع له في أي وقت.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${chip('active', 'النشطة')}${chip('archived', 'المؤرشفة')}${chip('all', 'الكل')}</div>
       ${visible.length ? `<div class="table-wrap"><table><tr><th>رقم</th><th>التاريخ</th><th>المستأجر</th><th>الوحدة</th><th>النوع</th><th>لغات إضافية</th><th></th></tr>
@@ -1367,7 +1455,7 @@ async function showSavedLetter(id) {
   const doc = renderLetterDoc(r.type, r.lang2 || '', d, s);
   const t = (CACHE.tenants || []).find((x) => x.id === Number(r.tenant_id)) || {};
   const waBtn = `<button class="btn" onclick="shareDocPdf()">📤 إرسال الخطاب PDF واتساب</button>`;
-  setDocPdf(`خطاب-رقم-${r.id}.pdf`, t.phone || '');
+  setDocPdf(`خطاب-رقم-${r.id}.pdf`, t.phone || d.ownerPhone || '');
   openModal(`خطاب محفوظ رقم ${r.id} — ${esc(LETTER_TYPE_LABELS[r.type] || '')}`, doc + `
     <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waBtn}</div>`);
   $('#printArea').innerHTML = doc;
