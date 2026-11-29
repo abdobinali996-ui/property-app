@@ -985,7 +985,7 @@ function letterText(lang, type, d) {
       '##موضوع العقد',
       `بعون الله تم الاتفاق بين الطرفين الموضحة بياناتهما أدناه على أن يقوم الطرف الثاني بإدارة ${propLine}.`,
       '##مدة العقد',
-      'مدة العقد سنة هجرية تبدأ من تاريخ توقيع العقد ويتجدد لمدة مماثلة تلقائياً ما لم يُخطر أحد الطرفين الآخر بعدم رغبته قبل 30 يوماً من تاريخ نهاية العقد.',
+      `مدة العقد ${d.durationLabel || 'سنة هجرية واحدة'} تبدأ من تاريخ توقيع العقد ويتجدد لمدة مماثلة تلقائياً ما لم يُخطر أحد الطرفين الآخر بعدم رغبته قبل 30 يوماً من تاريخ نهاية العقد.`,
       '##التزامات الطرف الأول',
       '1- يلتزم بإخطار الطرف الثاني بأي تغيير ينوي القيام به لتحسين المبنى بوقت كافٍ لكي يُخبر المستأجرين والتأكيد عليهم بذلك.',
       '2- يلتزم في حالة رغبته في بيع ملكه المذكور سابقاً بإخطار الطرف الثاني بمدة كافية ليتم إخطار المستأجرين بذلك، وكذا عند رغبته بعدم تجديد أي عقد منتهٍ بمدة 60 يوماً.',
@@ -1208,13 +1208,16 @@ function letterForm(contractId, editRow, forceManual, forceType) {
       <label>تاريخ الصك<input id="ltDeedDate" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.deedDate) : '')}"><span id="ltDeedDateH" style="display:none;gap:4px;align-items:center"><input id="ltDeedDateHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltDeedDateHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltDeedDateHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
       <label>المساحة (متر مربع)<input id="ltMgmtArea" type="text" placeholder="مثال: 103.48" value="${esc(editRow ? (ed.areaM || '') : '')}"></label>
       <label>وصف العقار<input id="ltMgmtDesc" type="text" placeholder="مثال: بيت 3 أدوار" value="${esc(editRow ? (ed.propDesc || '') : '')}"></label>
+      <label>مدة العقد (هجرية)<select id="ltMgmtYears">
+        ${[['1', 'سنة واحدة'], ['2', 'سنتان'], ['3', '3 سنوات'], ['4', '4 سنوات'], ['5', '5 سنوات']].map(([v, l]) => `<option value="${v}"${(editRow ? (ed.durationYears || '1') : '1') === v ? ' selected' : ''}>${l}</option>`).join('')}
+      </select></label>
       <label>نسبة الإدارة — خصم من الإيجار المحصّل (%)<input id="ltMgmtPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.mgmtPct || '5') : '5')}"></label>
       <label>نسبة خدمات المكتب — تُضاف على إيجار الوحدة (%)<input id="ltMgmtSvcPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.servicesPct || '5') : '5')}"></label>
       <label>نسبة التحصيل عبر الجهات المختصة (%)<input id="ltMgmtLegalPct" type="number" min="0" step="any" value="${esc(editRow ? (ed.legalPct || '10') : '10')}"></label>
       <label>تحويل التحصيل للمالك<select id="ltMgmtCycle">
         ${['شهرياً', 'كل ثلاثة أشهر', 'كل ستة أشهر'].map((x) => `<option value="${x}"${(editRow ? ed.cycleLabel : 'كل ستة أشهر') === x ? ' selected' : ''}>${x}</option>`).join('')}
       </select></label>
-      <p class="muted" style="margin:-4px 0 10px">بنود العقد ثابتة من نسختك: مدة سنة هجرية تتجدد تلقائياً، التزامات الطرف الأول 4 بنود، والتزامات الطرف الثاني 9 بنود — والنسب اللي فوق بتتركب مكانها في البنود.</p>
+      <p class="muted" style="margin:-4px 0 10px">بنود العقد ثابتة من نسختك وتتجدد تلقائياً لمدة مماثلة: التزامات الطرف الأول 4 بنود، والتزامات الطرف الثاني 9 بنود — والمدة والنسب اللي فوق بتتركب مكانها في البنود. العقد بيطبع في صفحة واحدة وبحدود حول الصفحة.</p>
     </div>
     <label id="ltLangsLabel">لغات إضافية مع العربية (تقدر تختار أكتر من لغة)</label>
     <div id="ltLangsRow" style="display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 10px">
@@ -1307,7 +1310,7 @@ function renderLetterDoc(type, lang2Csv, d, s) {
   };
   const today = todayStr();
   const extras = String(lang2Csv || '').split(',').map((x) => x.trim()).filter(Boolean);
-  return `<div class="letter-doc${extras.length >= 2 ? ' letter-many' : ''}">
+  return `<div class="letter-doc${extras.length >= 2 ? ' letter-many' : ''}${type === 'mgmt' ? ' letter-mgmt' : ''}">
     ${companyHeader(s)}
     <div class="r-no">التاريخ: ${esc(fmtGregFull(today))} م — الموافق ${esc(fmtHijriFull(today))}</div>
     ${block('ar')}
@@ -1371,6 +1374,8 @@ async function showLetter(contractId) {
     legalPct: isMgmt ? (document.getElementById('ltMgmtLegalPct').value || '10') : '',
     cycleLabel: isMgmt ? document.getElementById('ltMgmtCycle').value : '',
     propertyId: isMgmt ? document.getElementById('ltMgmtPropSel').value : '',
+    durationYears: isMgmt ? document.getElementById('ltMgmtYears').value : '',
+    durationLabel: isMgmt ? ({ '1': 'سنة هجرية واحدة', '2': 'سنتان هجريتان', '3': 'ثلاث سنوات هجرية', '4': 'أربع سنوات هجرية', '5': 'خمس سنوات هجرية' })[document.getElementById('ltMgmtYears').value] || 'سنة هجرية واحدة' : '',
   };
   const doc = renderLetterDoc(type, lang2, d, s);
   const waText = letterPlainText(type, lang2, d, s);
