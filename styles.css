@@ -195,6 +195,7 @@ html.pdf-mode .letter-doc.letter-many .letter-stamp-row { margin-top: 8px; }
 .letter-sig { margin-top: 26px; line-height: 1.9; text-align: right; }
 .letter-stamp-row { display: flex; direction: rtl; justify-content: flex-start; gap: 56px; margin-top: 30px; flex-wrap: wrap; }
 .letter-doc .company-logo { max-height: 210px; }
+.letter-doc .letter-h { font-weight: 800; font-size: 1.07em; margin-top: 12px; }
 .statement-doc { max-width: 800px; margin: 0 auto; direction: rtl; }
 .statement-doc h2 { text-align: center; }
 .statement-doc table td, .statement-doc table th { border: 1px solid #ccc; padding: 6px; }
