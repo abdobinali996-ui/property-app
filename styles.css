@@ -132,13 +132,14 @@ th { color: var(--muted); font-weight: 600; font-size: 13px; }
   .letter-doc.letter-many .letter-sig { margin-top: 6px; }
   .letter-doc.letter-many .letter-stamp-row { margin-top: 8px; }
   /* تحديث 80: عقد إدارة الأملاك — ضغط إضافي حتى يطبع في صفحة واحدة داخل حدوده */
-  .letter-doc.letter-mgmt { font-size: 10.2px; line-height: 1.45; padding: 12px 14px; border-width: 1.5px; }
-  .letter-doc.letter-mgmt .company-header .company-logo { max-height: 62px; }
-  .letter-doc.letter-mgmt .company-header .company-name { font-size: 13px; }
-  .letter-doc.letter-mgmt h2 { font-size: 13px; margin: 2px 0 3px; }
-  .letter-doc.letter-mgmt p { margin: 2px 0; }
-  .letter-doc.letter-mgmt .letter-h { margin-top: 6px; }
-  .letter-doc.letter-mgmt .letter-stamp-row { margin-top: 8px; }
+  /* تحديث 81 (بطلب عبده «الخط صغير قوي — خلي الخطاب يملى الصفحه»): خط أكبر يملأ الصفحة مع بقائها واحدة */
+  .letter-doc.letter-mgmt { font-size: 12.5px; line-height: 1.85; padding: 16px 18px; border-width: 1.5px; }
+  .letter-doc.letter-mgmt .company-header .company-logo { max-height: 84px; }
+  .letter-doc.letter-mgmt .company-header .company-name { font-size: 15px; }
+  .letter-doc.letter-mgmt h2 { font-size: 15px; margin: 3px 0 5px; }
+  .letter-doc.letter-mgmt p { margin: 4px 0; }
+  .letter-doc.letter-mgmt .letter-h { margin-top: 9px; }
+  .letter-doc.letter-mgmt .letter-stamp-row { margin-top: 14px; }
 }
 /* وضع إنشاء PDF (تحديث 47): نفس ضغط الطباعة يُفعَّل بكلاس على الصفحة أثناء
    تصوير المستند خارج الشاشة، حتى يخرج الـ PDF بشكل نسخة الطباعة الرسمية */
@@ -176,13 +177,13 @@ html.pdf-mode .letter-doc.letter-many p { margin: 2px 0; }
 html.pdf-mode .letter-doc.letter-many hr { margin: 4px 0 !important; }
 html.pdf-mode .letter-doc.letter-many .letter-sig { margin-top: 6px; }
 html.pdf-mode .letter-doc.letter-many .letter-stamp-row { margin-top: 8px; }
-html.pdf-mode .letter-doc.letter-mgmt { font-size: 10.2px; line-height: 1.45; padding: 12px 14px; border-width: 1.5px; }
-html.pdf-mode .letter-doc.letter-mgmt .company-header .company-logo { max-height: 62px; }
-html.pdf-mode .letter-doc.letter-mgmt .company-header .company-name { font-size: 13px; }
-html.pdf-mode .letter-doc.letter-mgmt h2 { font-size: 13px; margin: 2px 0 3px; }
-html.pdf-mode .letter-doc.letter-mgmt p { margin: 2px 0; }
-html.pdf-mode .letter-doc.letter-mgmt .letter-h { margin-top: 6px; }
-html.pdf-mode .letter-doc.letter-mgmt .letter-stamp-row { margin-top: 8px; }
+html.pdf-mode .letter-doc.letter-mgmt { font-size: 12.5px; line-height: 1.85; padding: 16px 18px; border-width: 1.5px; }
+html.pdf-mode .letter-doc.letter-mgmt .company-header .company-logo { max-height: 84px; }
+html.pdf-mode .letter-doc.letter-mgmt .company-header .company-name { font-size: 15px; }
+html.pdf-mode .letter-doc.letter-mgmt h2 { font-size: 15px; margin: 3px 0 5px; }
+html.pdf-mode .letter-doc.letter-mgmt p { margin: 4px 0; }
+html.pdf-mode .letter-doc.letter-mgmt .letter-h { margin-top: 9px; }
+html.pdf-mode .letter-doc.letter-mgmt .letter-stamp-row { margin-top: 14px; }
 .company-header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 14px; }
 .company-header div { font-size: 13px; color: #444; line-height: 1.7; }
 .company-header .company-name { font-size: 20px; font-weight: 800; color: #111; }
