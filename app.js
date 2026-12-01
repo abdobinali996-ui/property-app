@@ -2295,15 +2295,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     <label>طريقة الدفع<select name="method" id="payMethod">${PAY_METHODS.map((m) => `<option ${editPayment && editPayment.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     <label id="methodDateWrap" class="hidden">تاريخ العملية (التحويل / الشيك / المنصة)<input name="method_date" id="payMethodDate" type="date" value="${editPayment && editPayment.method_date ? String(editPayment.method_date).slice(0, 10) : ''}"><span class="muted" style="display:block;font-weight:normal">إن اختلف تاريخ التحويل أو الشيك أو المنصة عن تاريخ السند اكتبه هنا — واتركه فارغاً إن كان نفسه.</span></label>
     <label id="purposeWrap">المقابل (الغرض)<select name="purpose" id="payPurpose">${PAY_PURPOSES.map((x) => `<option ${x === (editPayment ? (editPayment.purpose || 'إيجار') : 'إيجار') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <div id="svcPeriod" class="hidden">
-      <span class="muted" style="display:block;margin-bottom:4px">مدة الخدمة — تُضبط فترة السداد من تاريخ الدفع:</span>
-      <div class="chips">
-        <button type="button" class="chip" data-svc-months="3">٣ شهور</button>
-        <button type="button" class="chip" data-svc-months="6">٦ شهور</button>
-        <button type="button" class="chip" data-svc-months="12">سنة</button>
-      </div>
-    </div>
-    <p class="muted" style="margin:0">تنبيه: دفعات الإيجار فقط تُحتسب في الأقساط والمتأخرات؛ وباقي الأغراض تحصيلات لا تُنقص متأخرات الإيجار، ودفعات «خدمات» لا تظهر في كشف حساب المالك.</p>
+    <p class="muted" style="margin:0">تنبيه: دفعات الإيجار فقط تُحتسب في الأقساط والمتأخرات؛ وباقي الأغراض تحصيلات لا تُنقص متأخرات الإيجار، ودفعات «خدمات» لا تظهر في كشف حساب المالك. فترة سند «خدمات» هي فترة العقد كاملة — من بدايته إلى نهايته.</p>
     <label>ملاحظات<input name="notes" value="${esc(editPayment ? (editPayment.notes || '') : '')}"></label>`,
     async (data) => {
       if (payMode === 'nocontract') {
@@ -2420,6 +2412,15 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     const applyDefaultPeriod = () => {
       if (payMode === 'nocontract') return; // فترة التصفية يدوية اختيارية — بلا تعبئة من عقد
       const c = pool.find((x) => x.id === Number(contractEl.value));
+      // الخدمات مربوطة بفترة العقد كاملة (تحديث 89 — بطلب عبده: «تتربط
+      // بتاريخ العقد ونهايته»): من تاريخ بداية العقد إلى تاريخ نهايته
+      if (c && form.elements.purpose && form.elements.purpose.value === 'خدمات' && c.start_date && c.end_date) {
+        toTouched = false;
+        fromEl.value = String(c.start_date).slice(0, 10);
+        toEl.value = String(c.end_date).slice(0, 10);
+        if (calEl.value === 'hijri') gregToHijriFill();
+        return;
+      }
       const def = defaultPeriodClient(c, dateEl.value);
       if (!def) return;
       toTouched = false;
@@ -2540,8 +2541,11 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       const isRent = !purposeEl || purposeEl.value === 'إيجار';
       instEl.disabled = !isRent;
       if (!isRent) instEl.value = '';
-      // مدة الخدمة تظهر لسندات «خدمات» فقط (الخدمات دورية: ٣/٦/١٢ شهراً)
-      if (svcBox) svcBox.classList.toggle('hidden', !purposeEl || purposeEl.value !== 'خدمات');
+      // تغيير الغرض يعيد ضبط الفترة على قاعدته (تحديث 89): الخدمات على
+      // فترة العقد كاملة، وغيرها على فترة القسط الحالي
+      periodTouched = false;
+      toTouched = false;
+      applyDefaultPeriod();
     };
     if (svcBox) svcBox.querySelectorAll('[data-svc-months]').forEach((btn) => btn.addEventListener('click', () => {
       const months = Number(btn.dataset.svcMonths);
