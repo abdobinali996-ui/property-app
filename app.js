@@ -2615,7 +2615,6 @@ async function showReceipt(paymentId, justCreated = false) {
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
         <div class="verify-note">رمز التحقق: <strong>${esc(r.verify_code)}</strong><br><span class="muted">امسح رمز QR بكاميرا الجوال لعرض بيانات السند ومقارنتها مع هذه الورقة.</span></div></div>` : ''}
       <div class="signatures"><div>توقيع المستلم: ____________</div><div>توقيع المدير: ____________</div></div>
-      ${(p.purpose || '') === 'تأمين' ? '<div class="doc-stamp" style="margin-top:14px">يُرد للمستأجر عند الإخلاء في حالة عدم وجود أي التزامات عليه سواء صيانة أو كهرباء أو مياه أو تصفية إيجار</div>' : ''}
     </div>
     <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printReceipt()">🖨️ معاينة وطباعة</button>${receiptWaBtn(r)}</div>`;
   setDocPdf(`سند-قبض-${String(r.receipt_no).padStart(4, '0')}.pdf`, r.tenant ? r.tenant.phone : '');
