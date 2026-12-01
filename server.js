@@ -561,8 +561,12 @@ app.post('/api/payments', auth, async (req, res) => {
     let periodFrom = body.period_from ? String(body.period_from).slice(0, 10) : null;
     let periodTo = body.period_to ? String(body.period_to).slice(0, 10) : null;
     // التأمين بلا فترة سداد (تحديث 66 — بطلب عبده): لا تُستكمل له فترة تلقائياً
+    // الخدمات مربوطة بفترة العقد كاملة (تحديث 89): تُستكمل من تاريخ بداية
+    // العقد ونهايته إن لم تُرسل، وغيرها من فترة القسط كالمعتاد
     if (purpose !== 'تأمين' && (!periodFrom || !periodTo)) {
-      const def = contract ? (installmentNo ? calc.installmentPeriod(contract, installmentNo) : calc.paymentPeriod(contract, { payment_date: paymentDate })) : null;
+      const def = (purpose === 'خدمات' && contract)
+        ? { period_from: calc.fmtDate(contract.start_date), period_to: contract.end_date ? calc.fmtDate(contract.end_date) : null }
+        : (contract ? (installmentNo ? calc.installmentPeriod(contract, installmentNo) : calc.paymentPeriod(contract, { payment_date: paymentDate })) : null);
       if (def) {
         periodFrom = periodFrom || def.period_from;
         periodTo = periodTo || def.period_to;
