@@ -804,19 +804,31 @@ function openReminderModal(t, slots) {
 }
 
 // ---------------- العقارات ----------------
+function propertyRowsHtml(list) {
+  if (!list.length) return '<p class="muted">لا توجد عقارات مطابقة لبحثك.</p>';
+  return `<div class="table-wrap"><table><tr><th>الاسم</th><th>العنوان</th><th>المالك</th><th>الوحدات</th><th></th></tr>
+    ${list.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.address || '')}</td><td>${esc(p.owner_name || '')}</td>
+      <td>${CACHE.units.filter((u) => u.property_id === p.id).length}</td>
+      <td><button class="btn small" onclick="propertyForm(${p.id})">تعديل</button>
+      <button class="btn small" onclick="statementFor(${p.id})">كشف حساب</button>
+      ${delBtn('properties', p.id, esc(p.name))}</td></tr>`).join('')}</table></div>`;
+}
 async function viewProperties() {
   await refreshCache();
   main().innerHTML = `
     <div class="section">
       <div class="section-head"><h3>العقارات</h3><button class="btn primary" onclick="propertyForm()">+ إضافة عقار</button></div>
-      ${CACHE.properties.length ? `<div class="table-wrap"><table><tr><th>الاسم</th><th>العنوان</th><th>المالك</th><th>الوحدات</th><th></th></tr>
-        ${CACHE.properties.map((p) => `<tr><td><strong>${esc(p.name)}</strong></td><td>${esc(p.address || '')}</td><td>${esc(p.owner_name || '')}</td>
-          <td>${CACHE.units.filter((u) => u.property_id === p.id).length}</td>
-          <td><button class="btn small" onclick="propertyForm(${p.id})">تعديل</button>
-          <button class="btn small" onclick="statementFor(${p.id})">كشف حساب</button>
-          ${delBtn('properties', p.id, esc(p.name))}</td></tr>`).join('')}</table></div>`
+      ${CACHE.properties.length ? `<div class="search-row"><input id="propSearch" placeholder="ابحث باسم العقار أو المالك أو العنوان…"></div>
+      <div id="propTableWrap">${propertyRowsHtml(CACHE.properties)}</div>`
       : '<p class="muted">لا توجد عقارات بعد. ابدأ بإضافة أول عقار.</p>'}
     </div>`;
+  const propSearchEl = $('#propSearch');
+  if (propSearchEl) propSearchEl.addEventListener('input', () => {
+    const normP = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim().toLowerCase();
+    const q = normP(propSearchEl.value);
+    const list = q ? CACHE.properties.filter((p) => normP(`${p.name} ${p.owner_name || ''} ${p.address || ''}`).includes(q)) : CACHE.properties;
+    $('#propTableWrap').innerHTML = propertyRowsHtml(list);
+  });
 }
 function propertyForm(id) {
   const p = id ? CACHE.properties.find((x) => x.id === id) : {};
@@ -1010,19 +1022,19 @@ function letterText(lang, type, d) {
     const locAr = [d.area ? `منطقة ${d.area}` : '', d.district ? `حي ${d.district}` : ''].filter(Boolean).join('، ');
     const locEn = [d.area ? `${d.area} area` : '', d.district ? `${d.district} district` : ''].filter(Boolean).join(', ');
     if (lang === 'en') return { title: 'Unit Vacating Declaration and Undertaking to Settle Dues', tenantSig: true, paras: [
-      `I, ${d.tenantName}, tenant of unit ${d.unitName} at property ${d.propertyName}${locEn ? `, located in ${locEn}` : ''}, hereby declare that I have vacated the said unit of my own free will, without any intervention by the office or the owner.`,
+      `I, ${d.tenantName}, tenant of unit ${d.unitName} at property ${d.propertyName}${locEn ? `, located in ${locEn}` : ''}, hereby declare that I have vacated the said unit of my own free will.`,
       `I undertake to pay and settle all dues related to the unit — rent, electricity, water and maintenance — up to the vacating date (${vacateDate}).`,
     ] };
     if (lang === 'ur') return { title: 'یونٹ خالی کرنے کا اقرار اور واجبات کی ادائیگی کا عہد', tenantSig: true, paras: [
-      `میں ${d.tenantName}، یونٹ ${d.unitName}، عمارت ${d.propertyName} کا کرایہ دار، اقرار کرتا ہوں کہ میں نے مذکورہ یونٹ اپنی مرضی سے، دفتر یا مالک کی کسی مداخلت کے بغیر، خالی کر دیا ہے۔`,
+      `میں ${d.tenantName}، یونٹ ${d.unitName}، عمارت ${d.propertyName} کا کرایہ دار، اقرار کرتا ہوں کہ میں نے مذکورہ یونٹ اپنی مرضی سے خالی کر دیا ہے۔`,
       `اور میں عہد کرتا ہوں کہ یونٹ سے متعلق تمام واجبات — کرایہ، بجلی، پانی اور مرمت — خالی کرنے کی تاریخ (${vacateDate}) تک ادا اور طے کروں گا۔`,
     ] };
     if (lang === 'bn') return { title: 'ইউনিট খালি করার ঘোষণা ও বকেয়া পরিশোধের অঙ্গীকার', tenantSig: true, paras: [
-      `আমি ${d.tenantName}, ইউনিট ${d.unitName}, সম্পত্তি ${d.propertyName}-এর ভাড়াটিয়া, ঘোষণা করছি যে আমি নিজের ইচ্ছায়, অফিস বা মালিকের কোনো হস্তক্ষেপ ছাড়াই উক্ত ইউনিটটি খালি করে দিয়েছি।`,
+      `আমি ${d.tenantName}, ইউনিট ${d.unitName}, সম্পত্তি ${d.propertyName}-এর ভাড়াটিয়া, ঘোষণা করছি যে আমি নিজের ইচ্ছায় উক্ত ইউনিটটি খালি করে দিয়েছি।`,
       `আমি খালি করার তারিখ (${vacateDate}) পর্যন্ত ইউনিট সংক্রান্ত সমস্ত বকেয়া — ভাড়া, বিদ্যুৎ, পানি ও রক্ষণাবেক্ষণ — পরিশোধ ও নিষ্পত্তি করার অঙ্গীকার করছি।`,
     ] };
     return { title: 'إقرار إخلاء وحدة وتعهد بسداد المستحقات', tenantSig: true, paras: [
-      `أقر أنا ${d.tenantName}، مستأجر وحدة ${d.unitName} بالعقار ${d.propertyName}${locAr ? `، الكائنة ب${locAr}` : ''}، بأنني قمت بإخلاء الوحدة المشار إليها برغبة مني دون تدخل من المكتب أو المالك.`,
+      `أقر أنا ${d.tenantName}، مستأجر وحدة ${d.unitName} بالعقار ${d.propertyName}${locAr ? `، الكائنة ب${locAr}` : ''}، بأنني قمت بإخلاء الوحدة المشار إليها برغبة مني.`,
       `وأتعهد بسداد وتصفية كافة المستحقات المتعلقة بالوحدة من إيجار أو كهرباء أو مياه أو صيانة حتى تاريخ الإخلاء (${vacateDate}).`,
     ] };
   }
@@ -1192,7 +1204,7 @@ function letterForm(contractId, editRow, forceManual, forceType) {
       <label>المنطقة<input id="ltArea" type="text" placeholder="مثال: الشميسي" value="${esc(editRow ? (ed.area || '') : '')}"></label>
       <label>الحي<input id="ltDistrict" type="text" placeholder="مثال: حي البديعة" value="${esc(editRow ? (ed.district || '') : '')}"></label>
       <label>تاريخ الإخلاء<input id="ltClrDate" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.vacateDate) : today)}"><span id="ltClrDateH" style="display:none;gap:4px;align-items:center"><input id="ltClrDateHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltClrDateHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltClrDateHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
-      <p class="muted" style="margin:-4px 0 10px">إقرار يوقّعه المستأجر نفسه: أخلى برغبته دون تدخل من المكتب أو المالك، ويتعهد بسداد وتصفية كافة المستحقات حتى تاريخ الإخلاء.</p>
+      <p class="muted" style="margin:-4px 0 10px">إقرار يوقّعه المستأجر نفسه: أخلى برغبته، ويتعهد بسداد وتصفية كافة المستحقات حتى تاريخ الإخلاء.</p>
     </div>
     <div id="ltMgmt"${disp('mgmt')}>
       <label>اختر عقاراً مسجلاً (اختياري — يملأ الاسم والمالك تلقائياً)<select id="ltMgmtPropSel">
@@ -2577,7 +2589,7 @@ async function showReceipt(paymentId, justCreated = false) {
       ${issuedAtLine(p.created_at, p.payment_date)}
       ${p.edit_count ? `<div class="doc-stamp">نسخة معدّلة${p.edited_at ? ` — آخر تعديل: ${esc(String(p.edited_at).slice(0, 10))}` : ''}</div>` : ''}
       ${p.deleted_at ? `<div class="doc-stamp deleted">سند محذوف — للاطلاع فقط</div>` : ''}
-      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز — بدون عقد' : 'تصفية إيجار — بدون عقد'}</div>` : ''}
+      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز' : 'تصفية إيجار — بدون عقد'}</div>` : ''}
       ${(p.purpose || '') === 'تأمين' && Number(p.refunded_amount || 0) > 0 ? `<div class="doc-stamp">${Number(p.refunded_amount) >= Number(p.amount) ? 'تم ردّ التأمين للمستأجر بالكامل' : `رُدّ من التأمين ${money(p.refunded_amount)} — المتبقي محتجَز ${money(Number(p.amount) - Number(p.refunded_amount))}`}</div>` : ''}
       <table>
         <tr><td>استلمنا من السيد/ة</td><td><strong>${esc(r.tenant ? r.tenant.name : '')}</strong></td></tr>
@@ -2603,7 +2615,7 @@ async function showReceipt(paymentId, justCreated = false) {
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
         <div class="verify-note">رمز التحقق: <strong>${esc(r.verify_code)}</strong><br><span class="muted">امسح رمز QR بكاميرا الجوال لعرض بيانات السند ومقارنتها مع هذه الورقة.</span></div></div>` : ''}
       <div class="signatures"><div>توقيع المستلم: ____________</div><div>توقيع المدير: ____________</div></div>
-      ${(p.purpose || '') === 'تأمين' ? '<div class="doc-stamp" style="margin-top:14px">تأمين مسترد — يُرد للمستأجر عند الإخلاء في حالة عدم وجود أي التزامات عليه سواء صيانة أو كهرباء أو مياه أو تصفية إيجار</div>' : ''}
+      ${(p.purpose || '') === 'تأمين' ? '<div class="doc-stamp" style="margin-top:14px">يُرد للمستأجر عند الإخلاء في حالة عدم وجود أي التزامات عليه سواء صيانة أو كهرباء أو مياه أو تصفية إيجار</div>' : ''}
     </div>
     <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printReceipt()">🖨️ معاينة وطباعة</button>${receiptWaBtn(r)}</div>`;
   setDocPdf(`سند-قبض-${String(r.receipt_no).padStart(4, '0')}.pdf`, r.tenant ? r.tenant.phone : '');
