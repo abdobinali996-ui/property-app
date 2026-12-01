@@ -454,7 +454,7 @@ async function viewDashboard() {
       <div class="section-head"><h3>⚠️ قائمة المتأخرين</h3><button class="btn primary" onclick="paymentForm()">+ إضافة سند قبض</button></div>
       ${d.arrears_list.length ? `<div class="table-wrap"><table><tr><th>المستأجر</th><th>الوحدة</th><th>العقار</th><th>المتأخرات</th><th></th></tr>
         ${d.arrears_list.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td><td class="arrears">${money(r.arrears)}</td>
-        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id}, ${r.arrears})">تسجيل دفعة</button> ${reminderBtn(r.tenant_id, r.arrears)}</td></tr>`).join('')}</table></div>`
+        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${reminderBtn(r.tenant_id, r.arrears)}</td></tr>`).join('')}</table></div>`
       : '<p class="muted">لا توجد متأخرات — ممتاز 🎉</p>'}
     </div>
 
@@ -463,7 +463,7 @@ async function viewDashboard() {
       ${d.upcoming_installments && d.upcoming_installments.length ? `<div class="table-wrap"><table><tr><th>المستأجر</th><th>الوحدة</th><th>العقار</th><th>تاريخ الاستحقاق</th><th>قيمة القسط</th><th>المتبقي منه</th><th></th></tr>
         ${d.upcoming_installments.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td><td>${esc(r.due_date)}</td>
         <td class="money">${money(r.amount)}</td><td>${money(r.remaining)}</td>
-        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id}, ${r.remaining})">تسجيل دفعة</button> ${upcomingReminderBtn(r.tenant_id, r.contract_id)}</td></tr>`).join('')}</table></div>`
+        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${upcomingReminderBtn(r.tenant_id, r.contract_id)}</td></tr>`).join('')}</table></div>`
       : '<p class="muted">لا توجد أقساط قادمة خلال 10 أيام</p>'}
     </div>
 
@@ -508,7 +508,7 @@ async function showDuesDetails() {
       ${rows.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td>
         <td class="${r.owed_now > 0 ? 'arrears' : ''}"><strong>${money(r.owed_now)}</strong></td>
         <td>${r.next_due_date ? `${money(r.next_remaining)} — يستحق ${esc(r.next_due_date)}` : 'مسدد بالكامل ✓'}</td>
-        <td><button class="btn small primary" onclick="closeModal(); paymentForm(${r.contract_id}, ${r.owed_now > 0 ? r.owed_now : r.next_remaining})">تسجيل دفعة</button>${r.arrears > 0 ? ' ' + reminderBtn(r.tenant_id, r.arrears) : ''}</td></tr>`).join('')}
+        <td><button class="btn small primary" onclick="closeModal(); paymentForm(${r.contract_id})">تسجيل دفعة</button>${r.arrears > 0 ? ' ' + reminderBtn(r.tenant_id, r.arrears) : ''}</td></tr>`).join('')}
       <tr><td colspan="3"><strong>الإجمالي المستحق الآن</strong></td><td class="arrears"><strong>${money(totOwed)}</strong></td><td></td><td></td></tr>
     </table></div>
     <p class="muted">القائمة تشمل كل المستأجرين بعقود سارية. «المستحق عليه الآن» = أقساط بدأ موعدها ولم تُدفع. «القسط القادم» = أول قسط غير مسدد بالكامل وموعد استحقاقه.</p>`
@@ -2272,7 +2272,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       <label>العقار (اختياري)<select name="nc_property_id" id="payNcProp"><option value="">— بدون عقار (لا يظهر في كشف مالك) —</option>${CACHE.properties.map((pr) => `<option value="${pr.id}" ${editPayment && editPayment.property_id === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></label>
       <p class="muted" style="margin:-4px 0 10px">سند تصفية إيجار بلا عقد: يدخل في المحصّل العام، ويظهر في كشف مالك العقار المختار، ولا يؤثر على أقساط أو متأخرات أي عقد.</p>
     </div>
-    <label>المبلغ (${CUR.label}) *<input name="amount" id="payAmount" type="number" step="0.01" min="0.01" required value="${editPayment ? editPayment.amount : (presetAmount ?? '')}"></label>
+    <label>المبلغ (${CUR.label}) *<input name="amount" id="payAmount" type="number" step="0.01" min="0.01" required value="${editPayment ? editPayment.amount : ''}"></label>
     <label>تاريخ الدفع<input name="payment_date" type="date" value="${editPayment ? String(editPayment.payment_date).slice(0, 10) : todayStr()}"></label>
     <label>تقويم فترة السداد<select name="period_cal" id="periodCal"><option value="greg" selected>ميلادي</option><option value="hijri">هجري</option></select></label>
     <div id="periodGreg">
