@@ -2634,7 +2634,7 @@ async function showReceipt(paymentId, justCreated = false) {
         ${isRent ? `<tr><td>إجمالي المدفوع على العقد</td><td class="paid-green">${money(s.total_paid)}</td></tr>` : ''}
         ${r.installment_balance ? `<tr><td>باقي القسط رقم ${r.installment_balance.index} من ${r.installment_balance.total}</td><td class="due-red"><strong>${money(r.installment_balance.remaining)}</strong> (${r.installment_balance.status}${r.installment_balance.status === 'باقي' ? ` — يُستحق في ${esc(r.installment_balance.due_date)}` : ''})</td></tr>` : (r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : '')}
         ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}</td></tr>` : ''}
-        ${isRent && s.remaining_on_contract !== null && s.remaining_on_contract !== undefined ? `<tr><td>باقي إيجار من كامل العقد</td><td class="due-red">${money(s.remaining_on_contract)}</td></tr>` : ''}
+        ${isRent && s.remaining_on_contract !== null && s.remaining_on_contract !== undefined ? `<tr><td>باقي إيجار من كامل العقد</td><td class="due-red">${money(s.remaining_on_contract)}${r.installment_balance ? ` · يستحق القسط رقم ${r.installment_balance.index} في ${esc(r.installment_balance.due_date)}` : ''}</td></tr>` : ''}
       </table>
       <div class="amount-words">المبلغ بالحروف: ${esc(tafqeet(p.amount))}</div>
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
