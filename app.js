@@ -1953,7 +1953,7 @@ async function viewPayments() {
         ? `<button class="btn small" onclick="sendReceiptWhatsApp(${p.id})">📤 واتساب</button>`
         : `<button class="btn small" disabled title="لا يوجد رقم جوال مسجل لهذا المستأجر — أضف الرقم من ملف المستأجر أولاً">📤 واتساب</button>`; return `<tr><td><strong>${String(p.receipt_no).padStart(4, '0')}</strong>${p.edit_count ? ' <span class="badge">معدّل</span>' : ''}</td><td>${esc(String(p.payment_date).slice(0, 10))}${issuedTimeHM(p.created_at) ? `<div class="muted" style="font-size:11px">🕐 ${esc(issuedTimeHM(p.created_at))}</div>` : ''}</td>
         <td class="muted" style="white-space:nowrap;font-size:12px">${p.period_from ? `${esc(String(p.period_from).slice(0, 10))} – ${esc(String(p.period_to || '').slice(0, 10))}` : '—'}</td>
-        <td>${p.contract_id ? esc(c.tenant_name || '') : `${esc(p.payer_name || '')} <span class="badge">${(p.purpose || '') === 'عربون' ? 'عربون — بدون عقد' : 'تصفية — بدون عقد'}</span>`}${p.contract_id && (p.purpose || '') === 'تأمين' ? ` <span class="badge amber">تأمين</span>${Number(p.refunded_amount || 0) > 0 ? `<div class="muted" style="font-size:11px">${Number(p.refunded_amount) >= Number(p.amount) ? 'تم ردّ التأمين بالكامل ✓' : `رُدّ منه ${money(p.refunded_amount)} — المتبقي محتجَز ${money(Number(p.amount) - Number(p.refunded_amount))}`}</div>` : ''}` : ''}</td><td>${p.contract_id ? esc(c.unit_name || '') : esc((CACHE.properties.find((pr) => pr.id === p.property_id) || {}).name || '')}</td><td class="money">${money(p.amount)}</td><td>${esc(p.method)}${p.method_date ? `<div class="muted" style="font-size:11px">تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}</div>` : ''}</td>
+        <td>${p.contract_id ? esc(c.tenant_name || '') : `${esc(p.payer_name || '')} <span class="badge">${(p.purpose || '') === 'عربون' ? 'عربون — بدون عقد' : 'تصفية — بدون عقد'}</span>`}${p.contract_id && (p.purpose || '') === 'تأمين' ? ` <span class="badge amber">تأمين</span>${Number(p.refunded_amount || 0) > 0 ? `<div class="muted" style="font-size:11px">${Number(p.refunded_amount) >= Number(p.amount) ? 'تم ردّ التأمين بالكامل ✓' : `رُدّ منه ${money(p.refunded_amount)} — المتبقي محتجَز ${money(Number(p.amount) - Number(p.refunded_amount))}`}</div>` : ''}` : ''}</td><td>${p.contract_id ? esc(c.unit_name || '') : esc((CACHE.units.find((u) => u.id === p.unit_id) || {}).name || (CACHE.properties.find((pr) => pr.id === p.property_id) || {}).name || '')}</td><td class="money">${money(p.amount)}</td><td>${esc(p.method)}${p.method_date ? `<div class="muted" style="font-size:11px">تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}</div>` : ''}</td>
         <td><button class="btn small" onclick="showReceipt(${p.id})">عرض/طباعة</button>
         <button class="btn small" onclick="editPayment(${p.id})">تعديل</button>
         ${waBtn}
@@ -2270,7 +2270,8 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     <div id="payNoContractBox" class="hidden">
       <label>اسم الدافع *<input name="payer_name" id="payPayerName" value="${editPayment ? esc(editPayment.payer_name || '') : ''}" placeholder="اسم من سلّم مبلغ التصفية"></label>
       <label>العقار (اختياري)<select name="nc_property_id" id="payNcProp"><option value="">— بدون عقار (لا يظهر في كشف مالك) —</option>${CACHE.properties.map((pr) => `<option value="${pr.id}" ${editPayment && editPayment.property_id === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></label>
-      <p class="muted" style="margin:-4px 0 10px">سند تصفية إيجار بلا عقد: يدخل في المحصّل العام، ويظهر في كشف مالك العقار المختار، ولا يؤثر على أقساط أو متأخرات أي عقد.</p>
+      <label>الوحدة (اختياري)<select name="nc_unit_id" id="payNcUnit"><option value="">— بدون وحدة —</option></select></label>
+      <p class="muted" style="margin:-4px 0 10px">سند تصفية إيجار بلا عقد: يدخل في المحصّل العام، ويظهر في كشف مالك العقار المختار، ولا يؤثر على أقساط أو متأخرات أي عقد. الوحدة المختارة تظهر في السند.</p>
     </div>
     <label>المبلغ (${CUR.label}) *<input name="amount" id="payAmount" type="number" step="0.01" min="0.01" required value="${editPayment ? editPayment.amount : ''}"></label>
     <label>تاريخ الدفع<input name="payment_date" type="date" value="${editPayment ? String(editPayment.payment_date).slice(0, 10) : todayStr()}"></label>
@@ -2312,6 +2313,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
         if (!payer) throw new Error('اكتب اسم الدافع — سند التصفية يحتاج اسم من سلّم المبلغ');
         data.payer_name = payer;
         data.property_id = data.nc_property_id ? Number(data.nc_property_id) : null;
+        data.unit_id = data.nc_unit_id ? Number(data.nc_unit_id) : null;
         data.contract_id = null;
         data.installment_no = null;
         data.purpose = 'تصفية إيجار';
@@ -2323,6 +2325,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
         delete data.payer_name;
       }
       delete data.nc_property_id;
+      delete data.nc_unit_id;
       // فترة السداد: في وضع الهجري تُحوَّل المدخلات إلى ميلادي ISO (صيغة التخزين القياسية)
       if (data.period_cal === 'hijri') {
         const f = hijriToIso(data.pf_h_y, data.pf_h_m, data.pf_h_d);
@@ -2368,6 +2371,21 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     };
     form.querySelectorAll('.pay-mode').forEach((b) => b.addEventListener('click', () => { payMode = b.dataset.mode; applyPayMode(); }));
     applyPayMode();
+    // وحدات التصفية (تحديث 86): قائمة وحدات العقار المختار في وضع «بدون عقد»،
+    // تُعاد تعبئتها عند تغيير العقار؛ وبدون عقار تُعرض كل الوحدات مع اسم عقارها
+    const ncPropEl = document.getElementById('payNcProp');
+    const ncUnitEl = document.getElementById('payNcUnit');
+    const fillNcUnits = () => {
+      if (!ncUnitEl) return;
+      const pid = ncPropEl && ncPropEl.value ? Number(ncPropEl.value) : null;
+      const cur = ncUnitEl.value;
+      const list = CACHE.units.filter((u) => !pid || u.property_id === pid);
+      ncUnitEl.innerHTML = '<option value="">— بدون وحدة —</option>' + list.map((u) => `<option value="${u.id}">${esc(u.name)}${pid ? '' : ' — ' + esc((CACHE.properties.find((pr) => pr.id === u.property_id) || {}).name || '')}</option>`).join('');
+      if ([...ncUnitEl.options].some((o) => o.value === cur)) ncUnitEl.value = cur;
+    };
+    if (ncPropEl) ncPropEl.addEventListener('change', fillNcUnits);
+    fillNcUnits();
+    if (editPayment && editPayment.unit_id && ncUnitEl) ncUnitEl.value = String(editPayment.unit_id);
     const contractEl = form.elements.contract_id;
     const dateEl = form.elements.payment_date;
     const calEl = document.getElementById('periodCal');
@@ -2581,6 +2599,15 @@ async function showReceipt(paymentId, justCreated = false) {
   // سند غير الإيجار (خدمات/مياه/كهرباء/أخرى): بلا صف عقد ولا موقف إيجار — الوحدة فقط
   const isRent = (p.purpose || 'إيجار') === 'إيجار';
   const qrSvg = r.qr_text ? makeQrSvg(r.qr_text) : '';
+  // صف «العقار / الوحدة»: للإيجار والتأمين والتصفية صف موحّد يجمع العقار
+  // والوحدة بما توفّر منهما (تحديث 86: التصفية تعرض الوحدة المختارة يدوياً)
+  const puParts = [];
+  if (r.property && r.property.name) puParts.push(r.property.name);
+  if (r.unit && r.unit.name) puParts.push(r.unit.name);
+  const showCombined = isRent || ['تأمين', 'تصفية إيجار'].includes(p.purpose || '');
+  const propUnitRow = showCombined
+    ? (puParts.length ? `<tr><td>العقار / الوحدة</td><td>${esc(puParts.join(' — '))}</td></tr>` : '')
+    : (r.unit ? `<tr><td>الوحدة</td><td>${esc(r.unit.name)}</td></tr>` : (r.property ? `<tr><td>العقار</td><td>${esc(r.property.name)}</td></tr>` : ''));
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
@@ -2589,13 +2616,13 @@ async function showReceipt(paymentId, justCreated = false) {
       ${issuedAtLine(p.created_at, p.payment_date)}
       ${p.edit_count ? `<div class="doc-stamp">نسخة معدّلة${p.edited_at ? ` — آخر تعديل: ${esc(String(p.edited_at).slice(0, 10))}` : ''}</div>` : ''}
       ${p.deleted_at ? `<div class="doc-stamp deleted">سند محذوف — للاطلاع فقط</div>` : ''}
-      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز' : 'تصفية إيجار — بدون عقد'}</div>` : ''}
+      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز' : 'تصفية إيجار'}</div>` : ''}
       ${(p.purpose || '') === 'تأمين' && Number(p.refunded_amount || 0) > 0 ? `<div class="doc-stamp">${Number(p.refunded_amount) >= Number(p.amount) ? 'تم ردّ التأمين للمستأجر بالكامل' : `رُدّ من التأمين ${money(p.refunded_amount)} — المتبقي محتجَز ${money(Number(p.amount) - Number(p.refunded_amount))}`}</div>` : ''}
       <table>
         <tr><td>استلمنا من السيد/ة</td><td><strong>${esc(r.tenant ? r.tenant.name : '')}</strong></td></tr>
         ${r.tenant && r.tenant.phone ? `<tr><td>رقم المستأجر (الجوال)</td><td><strong>${esc(r.tenant.phone)}</strong></td></tr>` : ''}
         ${r.tenant && r.tenant.id_number ? `<tr><td>رقم الهوية</td><td>${esc(r.tenant.id_number)}</td></tr>` : ''}
-        ${isRent || (p.purpose || '') === 'تأمين' ? `<tr><td>العقار / الوحدة</td><td>${esc(r.property ? r.property.name : '')} — ${esc(r.unit ? r.unit.name : '')}</td></tr>` : (r.unit ? `<tr><td>الوحدة</td><td>${esc(r.unit.name)}</td></tr>` : (r.property ? `<tr><td>العقار</td><td>${esc(r.property.name)}</td></tr>` : ''))}
+        ${propUnitRow}
         ${['تأمين', 'خدمات', 'عربون'].includes(p.purpose || '') && r.property && r.property.owner_name ? `<tr><td>مالك الوحدة</td><td>${esc(r.property.owner_name)}</td></tr>` : ''}
         ${r.installment ? `<tr><td>القسط</td><td>${r.installment.installment_total ? `القسط رقم ${r.installment.installment_index} من أصل ${r.installment.installment_total}` : `الدفعة رقم ${r.installment.installment_index}`}${r.installment.installment_amount != null ? ` · قيمة القسط: ${money(r.installment.installment_amount)}` : ''}</td></tr>` : ''}
         ${isRent ? `<tr><td>العقد</td><td>من ${esc(r.contract ? contractDateDisp(r.contract, r.contract.start_date) : '')} ${r.contract && r.contract.end_date ? 'إلى ' + esc(contractDateDisp(r.contract, r.contract.end_date)) : ''} · إجمالي الإيجار ${money(r.contract ? r.contract.rent_amount : 0)} (${esc(s.cycle_label || '')})</td></tr>` : ''}
