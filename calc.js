@@ -142,6 +142,12 @@ function isDepositPayment(p) { return paymentPurpose(p) === 'عربون'; }
 function isInsurancePayment(p) { return paymentPurpose(p) === 'تأمين'; }
 // أموال محتجَزة ليست إيراداً (عربون + تأمين): تُستبعد من كل الإجماليات
 function isHeldPayment(p) { return isDepositPayment(p) || isInsurancePayment(p); }
+// التاريخ الفعلي للدفعة لأغراض التحصيل (تحديث 95 — بطلب عبده): تاريخ
+// العملية (method_date — التحويل/الشيك/المنصة) إن سُجّل، وإلا تاريخ
+// السند نفسه. المحصّلات (اليوم/الشهر/السنة والملخص الشهري) تُبنى عليه
+// حتى لا يدخل تحويل قديم سُجّل اليوم في محصّل اليوم (شكواه عن سند 88:
+// سُجّل 2026-12-03 وتحويله بتاريخ 2026-11-26 فزوّد محصّل اليوم).
+function paymentEffDate(p) { return fmtDate(p && p.method_date ? p.method_date : (p ? p.payment_date : null)); }
 
 // تطبيع اسم المالك للمقارنة والتجميع: قصّ الطرفين + دمج المسافات الداخلية
 // + تجاهل حالة الأحرف اللاتينية. الاسم الفارغ بعد التطبيع = '' (لا يُحتسب).
@@ -489,7 +495,7 @@ module.exports = {
   contractSummary, dueInMonth, installmentInfo, paymentPeriod,
   installmentSchedule, nextUnpaidInstallment, installmentBalance,
   installmentCoverage, installmentBalanceForPayment, installmentPeriod,
-  paymentPurpose, isRentPayment, isOfficePayment, isDepositPayment, isInsurancePayment, isHeldPayment, rentPayments, OFFICE_PURPOSE,
+  paymentPurpose, isRentPayment, isOfficePayment, isDepositPayment, isInsurancePayment, isHeldPayment, paymentEffDate, rentPayments, OFFICE_PURPOSE,
   openingAmount, openingPayment, scheduledIncrease,
   normalizeOwnerName,
 };
