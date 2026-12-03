@@ -879,7 +879,8 @@ function unitNameKeyF(name) {
 function unitForm(id) {
   const u = id ? CACHE.units.find((x) => x.id === id) : {};
   formModal(id ? 'تعديل وحدة' : 'إضافة وحدة', `
-    <label>العقار *<select name="property_id" required>${CACHE.properties.map((p) => `<option value="${p.id}" ${u.property_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label>بحث عن العقار<input id="unitPropSearch" placeholder="اكتب اسم العقار لتصفية القائمة…"></label>
+    <label>العقار *<select name="property_id" id="unitPropSelect" required>${CACHE.properties.map((p) => `<option value="${p.id}" ${u.property_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
     <label>اسم/رقم الوحدة *<input name="name" required value="${esc(u.name || '')}" placeholder="مثال: شقة 3"></label>
     <label>النوع<input name="type" value="${esc(u.type || 'شقة')}"></label>
     <label>الدور<input name="floor" value="${esc(u.floor || '')}"></label>
@@ -892,6 +893,20 @@ function unitForm(id) {
       const dup = (CACHE.units || []).find((x) => Number(x.property_id) === data.property_id && (!id || Number(x.id) !== Number(id)) && unitNameKeyF(x.name) === key);
       if (dup) throw new Error('هذه الوحدة موجودة بالفعل في نفس العقار');
       id ? await api(`/api/units/${id}`, { method: 'PUT', body: JSON.stringify(data) }) : await api('/api/units', { method: 'POST', body: JSON.stringify(data) }); render(); });
+  // بحث العقار (تحديث 94 — بطلب عبده: «بقعد ادور كتير»): تصفية فورية
+  // لقائمة العقارات بالاسم أو المالك أو العنوان أثناء الكتابة، مع تثبيت
+  // الاختيار الحالي أعلى القائمة حتى لا يضيع أثناء التعديل
+  const upSearch = document.getElementById('unitPropSearch');
+  const upSelect = document.getElementById('unitPropSelect');
+  if (upSearch && upSelect) upSearch.addEventListener('input', () => {
+    const normU = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim().toLowerCase();
+    const q = normU(upSearch.value);
+    const cur = Number(upSelect.value);
+    const list = q ? CACHE.properties.filter((p) => normU(`${p.name} ${p.owner_name || ''} ${p.address || ''}`).includes(q)) : CACHE.properties;
+    const pinned = list.some((p) => p.id === cur) ? list : [CACHE.properties.find((p) => p.id === cur), ...list].filter(Boolean);
+    upSelect.innerHTML = pinned.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    upSelect.value = String(cur);
+  });
 }
 
 // ---------------- المستأجرون ----------------
