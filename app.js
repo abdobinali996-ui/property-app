@@ -2647,15 +2647,14 @@ async function showReceipt(paymentId, justCreated = false) {
   // سند غير الإيجار (خدمات/مياه/كهرباء/أخرى): بلا صف عقد ولا موقف إيجار — الوحدة فقط
   const isRent = (p.purpose || 'إيجار') === 'إيجار';
   const qrSvg = r.qr_text ? makeQrSvg(r.qr_text) : '';
-  // صف «العقار / الوحدة»: للإيجار والتأمين والتصفية صف موحّد يجمع العقار
-  // والوحدة بما توفّر منهما (تحديث 86: التصفية تعرض الوحدة المختارة يدوياً)
+  // صف «العقار / الوحدة»: كل سندات القبض — إيجار وغيره — تعرض العقار
+  // والوحدة معاً بما توفّر منهما (تحديث 97 — بطلب عبده: «اي سند قبض غير
+  // الايجار حط العقار بردو مش الوحده بس»؛ قبلها كانت الخدمات والعربون
+  // والمياه وغيرها تعرض الوحدة فقط — تحديثات 68/86)
   const puParts = [];
   if (r.property && r.property.name) puParts.push(r.property.name);
   if (r.unit && r.unit.name) puParts.push(r.unit.name);
-  const showCombined = isRent || ['تأمين', 'تصفية إيجار'].includes(p.purpose || '');
-  const propUnitRow = showCombined
-    ? (puParts.length ? `<tr><td>العقار / الوحدة</td><td>${esc(puParts.join(' — '))}</td></tr>` : '')
-    : (r.unit ? `<tr><td>الوحدة</td><td>${esc(r.unit.name)}</td></tr>` : (r.property ? `<tr><td>العقار</td><td>${esc(r.property.name)}</td></tr>` : ''));
+  const propUnitRow = puParts.length ? `<tr><td>العقار / الوحدة</td><td>${esc(puParts.join(' — '))}</td></tr>` : '';
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
