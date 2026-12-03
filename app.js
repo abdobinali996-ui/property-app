@@ -430,6 +430,7 @@ async function viewDashboard() {
       <div class="card good" style="cursor:pointer" onclick="showCollectedTodayDetails()" title="اضغط لعرض محصّل اليوم مقسماً حسب طريقة الدفع"><div class="lbl">المحصّل اليوم <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_today ?? 0)}</div></div>
       <div class="card good" style="cursor:pointer" onclick="showCollectedDetails()" title="اضغط لعرض المحصّل مقسماً حسب طريقة الدفع"><div class="lbl">المحصّل هذا الشهر <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_this_month)}</div></div>
       <div class="card good" style="cursor:pointer" onclick="showCollectedYearDetails()" title="اضغط لعرض محصّل العام مقسماً حسب طريقة الدفع"><div class="lbl">المحصّل هذا العام <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_this_year ?? 0)}</div></div>
+      <div class="card" style="cursor:pointer" onclick="showEjarOwnerDetails()" title="اضغط لعرض سندات منصة إيجار — لحساب المالك"><div class="lbl">منصة إيجار — لحساب المالك <span class="muted">(منفصل — اضغط للتفاصيل)</span></div><div class="num">${money(d.ejar_owner_this_month ?? 0)}</div><div class="muted">هذا الشهر · اليوم: ${money(d.ejar_owner_today ?? 0)} · هذا العام: ${money(d.ejar_owner_this_year ?? 0)} — لا يدخل في إجماليات المحصّل</div></div>
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المستحق والمتأخر عند كل مستأجر"><div class="lbl">المستحق هذا الشهر <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.due_this_month)}</div></div>
       <div class="card warn" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المتأخرات عند كل مستأجر"><div class="lbl">إجمالي المتأخرات <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_arrears)}</div></div>
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض التفاصيل عند كل مستأجر"><div class="lbl">إجمالي الباقي (من كل العقود) <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_remaining ?? 0)}</div></div>
@@ -526,7 +527,7 @@ async function showCollectedTodayDetails() {
       ${groups.map((g) => `<tr><td><strong>${esc(g.group)}</strong></td><td><strong>${g.count}</strong></td><td><strong>${money(g.total)}</strong></td></tr>${g.items.length > 1 ? g.items.map((x) => `<tr><td style="padding-right:22px">↳ ${esc(x.method)}</td><td>${x.count}</td><td>${money(x.total)}</td></tr>`).join('') : ''}`).join('')}
       <tr><td><strong>الإجمالي</strong></td><td><strong>${totCount}</strong></td><td><strong>${money(d.collected_today)}</strong></td></tr>
     </table></div>
-    <p class="muted">أقسام محصّل اليوم: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار بفرعيها (لحساب المكتب / لحساب المالك). العربون والتأمين لا يدخلان المحصّل لأنهما أموال محتجَزة.</p>`
+    <p class="muted">أقسام محصّل اليوم: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار لحساب المكتب. العربون والتأمين لا يدخلان المحصّل لأنهما أموال محتجَزة، ومحصّل منصة إيجار لحساب المالك لا يدخل هنا — يظهر في كارته المستقل بلوحة المتابعة.</p>`
     : '<p class="muted">لا توجد تحصيلات اليوم بعد.</p>');
 }
 
@@ -542,7 +543,7 @@ async function showCollectedDetails() {
       ${groups.map((g) => `<tr><td><strong>${esc(g.group)}</strong></td><td><strong>${g.count}</strong></td><td><strong>${money(g.total)}</strong></td></tr>${g.items.length > 1 ? g.items.map((x) => `<tr><td style="padding-right:22px">↳ ${esc(x.method)}</td><td>${x.count}</td><td>${money(x.total)}</td></tr>`).join('') : ''}`).join('')}
       <tr><td><strong>الإجمالي</strong></td><td><strong>${totCount}</strong></td><td><strong>${money(d.collected_this_month)}</strong></td></tr>
     </table></div>
-    <p class="muted">أقسام المحصّل هذا الشهر: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار بفرعيها (لحساب المكتب / لحساب المالك).</p>`
+    <p class="muted">أقسام المحصّل هذا الشهر: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار لحساب المكتب. محصّل منصة إيجار لحساب المالك لا يدخل هنا — يظهر في كارته المستقل بلوحة المتابعة.</p>`
     : '<p class="muted">لا توجد تحصيلات هذا الشهر بعد.</p>');
 }
 
@@ -557,7 +558,7 @@ async function showCollectedYearDetails() {
       ${groups.map((g) => `<tr><td><strong>${esc(g.group)}</strong></td><td><strong>${g.count}</strong></td><td><strong>${money(g.total)}</strong></td></tr>${g.items.length > 1 ? g.items.map((x) => `<tr><td style="padding-right:22px">↳ ${esc(x.method)}</td><td>${x.count}</td><td>${money(x.total)}</td></tr>`).join('') : ''}`).join('')}
       <tr><td><strong>الإجمالي</strong></td><td><strong>${totCount}</strong></td><td><strong>${money(d.collected_this_year)}</strong></td></tr>
     </table></div>
-    <p class="muted">أقسام المحصّل هذا العام: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار بفرعيها (لحساب المكتب / لحساب المالك).</p>`
+    <p class="muted">أقسام المحصّل هذا العام: نقدي، وبنك (تحويل بنكي وشبكة/مدى)، ومحافظ إلكترونية (فودافون كاش وإنستاباي)، وشيك، ومنصة إيجار لحساب المكتب. محصّل منصة إيجار لحساب المالك لا يدخل هنا — يظهر في كارته المستقل بلوحة المتابعة.</p>`
     : '<p class="muted">لا توجد تحصيلات هذا العام بعد.</p>');
 }
 
@@ -2117,6 +2118,34 @@ async function showInsuranceDetails() {
     <div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
 }
 
+// تفاصيل المحصّل عبر «منصة إيجار — لحساب المالك» (تحديث 92 — بطلب عبده):
+// مال يصل المالك مباشرة ولا يدخل إجماليات المحصّل، فيظهر هنا منفصلاً
+async function showEjarOwnerDetails() {
+  await refreshCache();
+  const d = await api('/api/dashboard');
+  const allPayments = await api('/api/payments');
+  CACHE.payments = allPayments;
+  const contractById = Object.fromEntries(CACHE.contracts.map((c) => [c.id, c]));
+  const list = allPayments
+    .filter((p) => String(p.method || '') === 'منصة إيجار — لحساب المالك' && !['عربون', 'تأمين'].includes(p.purpose || ''))
+    .sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
+  const rows = list.map((p) => {
+    const c = contractById[p.contract_id] || {};
+    return `<tr>
+      <td><strong>${String(p.receipt_no || '').padStart(4, '0')}</strong></td>
+      <td>${esc(c.tenant_name || p.payer_name || '')}</td>
+      <td>${esc([c.property_name, c.unit_name].filter(Boolean).join(' — '))}</td>
+      <td>${esc(String(p.payment_date || '').slice(0, 10))}</td>
+      <td>${esc(p.purpose || 'إيجار')}</td>
+      <td class="money"><strong>${money(p.amount)}</strong></td>
+    </tr>`;
+  }).join('');
+  openModal('🏦 منصة إيجار — لحساب المالك (منفصل)', `
+    <p class="muted">دي مبالغ اتحصّلت عبر منصة إيجار ووصلت <strong>حساب المالك مباشرة</strong> — عشان كده لا تدخل في «المحصّل اليوم / هذا الشهر / هذا العام». هذا الشهر: <strong>${money(d.ejar_owner_this_month ?? 0)}</strong> · اليوم: <strong>${money(d.ejar_owner_today ?? 0)}</strong> · هذا العام: <strong>${money(d.ejar_owner_this_year ?? 0)}</strong>. وهي محسوبة عادي في مدفوعات المستأجر وكشف حساب المالك.</p>
+    ${list.length ? `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>رقم السند</th><th>المستأجر</th><th>العقار / الوحدة</th><th>التاريخ</th><th>مقابل</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">لا توجد سندات «منصة إيجار — لحساب المالك» حتى الآن.</p>'}
+    <div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+}
+
 // تفاصيل العقود المنتهية (تحديث 70 — بطلب عبده): كل عقد انتهى — يدوياً أو
 // تلقائياً بعد تاريخ نهايته (تحديث 69) — بمدفوعه ومتبقيه ومتأخراته، مع زر
 // تجديد مباشر لأن المنتهي هو أول مرشح للتجديد
@@ -2636,7 +2665,8 @@ async function showReceipt(paymentId, justCreated = false) {
         ${r.issued_by ? `<tr><td>أصدره</td><td>${esc(r.issued_by)}</td></tr>` : ''}
         ${p.notes ? `<tr><td>ملاحظات</td><td>${esc(p.notes)}</td></tr>` : ''}
         ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}</td></tr>` : ''}
-        ${!r.installment_balance && r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : ''}
+        ${r.installment_balance ? `<tr><td>باقي القسط رقم ${r.installment_balance.index} من ${r.installment_balance.total}</td><td class="due-red"><strong>${money(r.installment_balance.remaining)}</strong> (${r.installment_balance.status})</td></tr>` : (r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : '')}
+        ${r.installment_balance && r.installment_balance.status === 'باقي' ? `<tr><td>تستحق الدفعة التالية في</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : ''}
       </table>
       <div class="amount-words">المبلغ بالحروف: ${esc(tafqeet(p.amount))}</div>
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
