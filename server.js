@@ -1516,7 +1516,14 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
 
     // الأموال المحتجَزة (عربون/تأمين) مستثناة من الملخص الشهري كله: مبالغ
     // معلّقة لا إيراد (تحديث 60 للعربون، وتحديث 64 للتأمين)
-    const monthPayments = payments.filter((p) => inMonth(p.payment_date) && !calc.isHeldPayment(p));
+    // المحصّل عبر «منصة إيجار — لحساب المالك» منفصل عن ملخص الشهر كله
+    // (تحديث 93 — بطلب عبده، امتداداً لفصله من لوحة المتابعة في تحديث 92):
+    // لا يدخل إجمالي المحصّل ولا التوزيعات (عقار/طريقة/مقابل) ولا رصيد
+    // المكتب، ويُعاد رقمه وعدد سنداته في حقول مستقلة لعرضه منفصلاً
+    const isEjarOwnerM = (p) => String(p.method || '') === 'منصة إيجار — لحساب المالك';
+    const monthAll = payments.filter((p) => inMonth(p.payment_date) && !calc.isHeldPayment(p));
+    const ejarOwnerMonthList = monthAll.filter(isEjarOwnerM);
+    const monthPayments = monthAll.filter((p) => !isEjarOwnerM(p));
     // وردّ التأمين مستثنى من مصروفات الشهر أيضاً (تحديث 64): مال مستأجر راجع له
     const monthExpenses = expenses.filter((e) => inMonth(e.expense_date) && e.category !== INSURANCE_REFUND_CATEGORY);
 
@@ -1581,7 +1588,7 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
     const office = {
       services_month: calc.round2(monthPayments.filter((p) => calc.isOfficePayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0)),
       expenses_month: calc.round2(monthExpenses.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
-      services_total: calc.round2(payments.filter((p) => calc.isOfficePayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0)),
+      services_total: calc.round2(payments.filter((p) => calc.isOfficePayment(p) && !isEjarOwnerM(p)).reduce((s, p) => s + Number(p.amount || 0), 0)),
       expenses_total: calc.round2(expenses.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
     };
     office.month_net = calc.round2(office.services_month - office.expenses_month);
@@ -1593,6 +1600,8 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
       net: calc.round2(totalCollected - totalExpenses),
       office,
       payments_count: monthPayments.length,
+      ejar_owner_total: calc.round2(ejarOwnerMonthList.reduce((s, p) => s + Number(p.amount || 0), 0)),
+      ejar_owner_count: ejarOwnerMonthList.length,
       expenses_count: monthExpenses.length,
       by_property: byProperty,
       by_method: byMethod,
