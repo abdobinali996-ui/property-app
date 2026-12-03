@@ -1521,7 +1521,9 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
     // لا يدخل إجمالي المحصّل ولا التوزيعات (عقار/طريقة/مقابل) ولا رصيد
     // المكتب، ويُعاد رقمه وعدد سنداته في حقول مستقلة لعرضه منفصلاً
     const isEjarOwnerM = (p) => String(p.method || '') === 'منصة إيجار — لحساب المالك';
-    const monthAll = payments.filter((p) => inMonth(p.payment_date) && !calc.isHeldPayment(p));
+    // تحصيل الشهر يُبنى على التاريخ الفعلي للدفعة (تحديث 95): تاريخ
+    // العملية إن سُجّل وإلا تاريخ السند — والمصروفات بتاريخها كالمعتاد
+    const monthAll = payments.filter((p) => inMonth(calc.paymentEffDate(p)) && !calc.isHeldPayment(p));
     const ejarOwnerMonthList = monthAll.filter(isEjarOwnerM);
     const monthPayments = monthAll.filter((p) => !isEjarOwnerM(p));
     // وردّ التأمين مستثنى من مصروفات الشهر أيضاً (تحديث 64): مال مستأجر راجع له
@@ -1931,19 +1933,19 @@ app.get('/api/dashboard', auth, async (req, res) => {
     // (اليوم/الشهر/السنة) ويظهر في كارت مستقل بلوحة المتابعة
     const isEjarOwner = (p) => String(p.method || '') === 'منصة إيجار — لحساب المالك';
     const collectedThisMonth = payments
-      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date).startsWith(ym))
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     // المحصّل اليوم (تحديث 72 — بطلب عبده): سندات اليوم الحالي بتوقيت
     // البرنامج، بنفس منطق الشهر — الأموال المحتجَزة مستثناة
     const todayDash = calc.fmtDate(now);
     const collectedToday = payments
-      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date) === todayDash)
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p) === todayDash)
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     // المحصّل هذا العام (تحديث 55 — بطلب عبده): كل سندات قبض السنة الحالية
     // (إيجار + خدمات) حسب تاريخ الدفع وبتوقيت البرنامج، بنفس منطق الشهر
     const yearPrefix = String(now.getFullYear());
     const collectedThisYear = payments
-      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date).startsWith(yearPrefix))
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p).startsWith(yearPrefix))
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     const [rawContracts] = await Promise.all([db.list('contracts')]);
     const arrearsList = contracts
@@ -2002,7 +2004,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
       if (c.status !== 'active') continue;
       const dueMonth = calc.dueInMonth(c, now.getFullYear(), now.getMonth());
       const paidMonth = (paysByContract[c.id] || [])
-        .filter((p) => calc.isRentPayment(p) && calc.fmtDate(p.payment_date).startsWith(ym))
+        .filter((p) => calc.isRentPayment(p) && calc.paymentEffDate(p).startsWith(ym))
         .reduce((s, p) => s + Number(p.amount || 0), 0);
       const dueRemaining = Math.max(0, calc.round2(dueMonth - paidMonth));
       // الإجمالي المستحق عليه فعلياً الآن: أقساط بدأت حتى اليوم − المدفوع،
@@ -2034,7 +2036,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
       if (isEjarOwner(p)) continue;
-      if (!calc.fmtDate(p.payment_date).startsWith(ym)) continue;
+      if (!calc.paymentEffDate(p).startsWith(ym)) continue;
       const key = p.method || 'تحويل';
       const b = perMethodDash.get(key) || { total: 0, count: 0 };
       b.total += Number(p.amount || 0);
@@ -2049,7 +2051,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
       if (isEjarOwner(p)) continue;
-      if (calc.fmtDate(p.payment_date) !== todayDash) continue;
+      if (calc.paymentEffDate(p) !== todayDash) continue;
       const key = p.method || 'تحويل';
       const b = perMethodToday.get(key) || { total: 0, count: 0 };
       b.total += Number(p.amount || 0);
@@ -2064,7 +2066,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
       if (isEjarOwner(p)) continue;
-      if (!calc.fmtDate(p.payment_date).startsWith(yearPrefix)) continue;
+      if (!calc.paymentEffDate(p).startsWith(yearPrefix)) continue;
       const key = p.method || 'تحويل';
       const b = perMethodYear.get(key) || { total: 0, count: 0 };
       b.total += Number(p.amount || 0);
@@ -2078,20 +2080,20 @@ app.get('/api/dashboard', auth, async (req, res) => {
     // لكارته المنفصل — اليوم والشهر والسنة وعدد السندات (غير المحتجَز فقط)
     const ejarOwnerPayments = payments.filter((p) => isEjarOwner(p) && !calc.isHeldPayment(p));
     const ejarOwnerToday = calc.round2(ejarOwnerPayments
-      .filter((p) => calc.fmtDate(p.payment_date) === todayDash)
+      .filter((p) => calc.paymentEffDate(p) === todayDash)
       .reduce((s, p) => s + Number(p.amount || 0), 0));
     const ejarOwnerMonth = calc.round2(ejarOwnerPayments
-      .filter((p) => calc.fmtDate(p.payment_date).startsWith(ym))
+      .filter((p) => calc.paymentEffDate(p).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0));
     const ejarOwnerYear = calc.round2(ejarOwnerPayments
-      .filter((p) => calc.fmtDate(p.payment_date).startsWith(yearPrefix))
+      .filter((p) => calc.paymentEffDate(p).startsWith(yearPrefix))
       .reduce((s, p) => s + Number(p.amount || 0), 0));
     // العربون المحتجَز (تحديث 61 — بطلب عبده): يظهر على الشاشة الرئيسية
     // كمبلغ معلومة فقط — ويبقى خارج المحصّل وكل الإجماليات كما في تحديث 60.
     const depositPayments = payments.filter((p) => calc.isDepositPayment(p));
     const depositsTotal = calc.round2(depositPayments.reduce((s, p) => s + Number(p.amount || 0), 0));
     const depositsThisMonth = calc.round2(depositPayments
-      .filter((p) => calc.fmtDate(p.payment_date).startsWith(ym))
+      .filter((p) => calc.paymentEffDate(p).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0));
     // التأمين المحتجَز (تحديث 67 — بطلب عبده): إجمالي ما لم يُردّ للمستأجرين
     // بعد = مبلغ التأمين − المردود منه، ويقلّ تلقائياً مع كل ردّ.
@@ -2100,7 +2102,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const insuranceTotal = calc.round2(insurancePayments.reduce((s, p) => s + heldOf(p), 0));
     const insuranceCount = insurancePayments.filter((p) => heldOf(p) > 0).length;
     const insuranceThisMonth = calc.round2(insurancePayments
-      .filter((p) => calc.fmtDate(p.payment_date).startsWith(ym))
+      .filter((p) => calc.paymentEffDate(p).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0));
     // إجمالي قيمة العقود (تحديث 63 — بطلب عبده): مجموع مبالغ العقود السارية
     // كما سُجّلت (قيمة كل عقد كاملة) — حجم المحفظة الحالية على الشاشة
