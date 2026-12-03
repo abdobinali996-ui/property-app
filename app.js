@@ -3203,6 +3203,7 @@ async function loadMonthly() {
         <div class="card warn"><div class="lbl">إجمالي المصروفات (${r.expenses_count})</div><div class="num" style="font-size:18px">${money(r.total_expenses)}</div></div>
         <div class="card"><div class="lbl">الصافي</div><div class="num" style="font-size:18px">${money(r.net)}</div></div>
       </div>
+      ${r.ejar_owner_count ? `<p class="muted">🏦 <strong>منصة إيجار — لحساب المالك (منفصل):</strong> ${money(r.ejar_owner_total)} — ${r.ejar_owner_count} سند. دي مبالغ وصلت حساب المالك مباشرة، فهي مش داخلة في إجمالي المحصّل ولا الصافي فوق.</p>` : ''}
       ${r.office ? `<h4>رصيد المكتب</h4>
       <table><tr><th>البند</th><th>هذا الشهر</th><th>التراكمي (منذ البداية)</th></tr>
       <tr><td>تحصيل «خدمات» — دخل المكتب</td><td class="paid-green">${money(r.office.services_month)}</td><td>${money(r.office.services_total)}</td></tr>
