@@ -998,7 +998,9 @@ async function ownerStatementData(property, from, to) {
   const unitById = Object.fromEntries(units.map((u) => [u.id, u]));
 
   const incomeRows = payments
-    .filter((p) => contractIds.has(p.contract_id) && calc.fmtDate(p.payment_date) >= from && calc.fmtDate(p.payment_date) <= to)
+    // فترة الكشف تُبنى على التاريخ الفعلي للدفعة (تحديث 96 — نفس قاعدة
+    // التحديث 95 بطلب عبده): تاريخ العملية إن سُجّل وإلا تاريخ السند
+    .filter((p) => contractIds.has(p.contract_id) && calc.paymentEffDate(p) >= from && calc.paymentEffDate(p) <= to)
     // دفعات «خدمات» مال المكتب نفسه (عمولته): لا تظهر في كشف المالك إطلاقاً —
     // لا صفوف ولا داخل الإجماليات والصافي (الإجماليات تُحسب من الصفوف)
     .filter((p) => !calc.isOfficePayment(p))
@@ -1008,7 +1010,7 @@ async function ownerStatementData(property, from, to) {
     .map((p) => {
       const c = propContracts.find((x) => x.id === p.contract_id);
       return {
-        date: calc.fmtDate(p.payment_date), receipt_no: p.receipt_no,
+        date: calc.paymentEffDate(p), receipt_no: p.receipt_no,
         description: `${calc.paymentPurpose(p)} ${(unitById[c.unit_id] || {}).name || ''} — ${(tenantById[c.tenant_id] || {}).name || ''}`,
         amount: Number(p.amount),
       };
@@ -1019,7 +1021,7 @@ async function ownerStatementData(property, from, to) {
   for (const p of payments) {
     if (p.contract_id != null || p.property_id !== property.id) continue;
     if (calc.paymentPurpose(p) !== 'تصفية إيجار') continue; // العربون لا يدخل كشف المالك (تحديث 60)
-    const d = calc.fmtDate(p.payment_date);
+    const d = calc.paymentEffDate(p);
     if (d < from || d > to) continue;
     incomeRows.push({
       date: d, receipt_no: p.receipt_no,
@@ -1634,14 +1636,16 @@ async function vouchersReportData(type, from, to, propertyId) {
   let rows = [];
   if (type === 'receipts') {
     rows = payments
-      .filter((p) => inRange(p.payment_date))
+      // فترة التقرير على التاريخ الفعلي للدفعة (تحديث 96): تاريخ العملية
+      // إن سُجّل وإلا تاريخ السند — وتاريخ الصف المعروض هو نفسه
+      .filter((p) => inRange(calc.paymentEffDate(p)))
       .map((p) => {
         const c = contractById[p.contract_id] || {};
         const u = c.unit_id != null ? (unitById[c.unit_id] || {}) : {};
         const pf = p.period_from ? calc.fmtDate(p.period_from) : null;
         const pt = p.period_to ? calc.fmtDate(p.period_to) : null;
         return {
-          date: calc.fmtDate(p.payment_date),
+          date: calc.paymentEffDate(p),
           receipt_no: p.receipt_no,
           tenant_name: c.tenant_id != null ? ((tenantById[c.tenant_id] || {}).name || '') : '',
           property_id: u.property_id != null ? u.property_id : null,
