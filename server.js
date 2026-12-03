@@ -1917,20 +1917,24 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     // الأموال المحتجَزة (عربون/تأمين) مستثناة من المحصّلات: مبالغ معلّقة
     // ليست إيراداً (تحديث 60 للعربون، وتحديث 64 للتأمين)
+    // المحصّل عبر «منصة إيجار — لحساب المالك» (تحديث 92 — بطلب عبده):
+    // مال يصل المالك مباشرة ولا يمرّ بالمكتب، فلا يدخل إجماليات المحصّل
+    // (اليوم/الشهر/السنة) ويظهر في كارت مستقل بلوحة المتابعة
+    const isEjarOwner = (p) => String(p.method || '') === 'منصة إيجار — لحساب المالك';
     const collectedThisMonth = payments
-      .filter((p) => !calc.isHeldPayment(p) && calc.fmtDate(p.payment_date).startsWith(ym))
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     // المحصّل اليوم (تحديث 72 — بطلب عبده): سندات اليوم الحالي بتوقيت
     // البرنامج، بنفس منطق الشهر — الأموال المحتجَزة مستثناة
     const todayDash = calc.fmtDate(now);
     const collectedToday = payments
-      .filter((p) => !calc.isHeldPayment(p) && calc.fmtDate(p.payment_date) === todayDash)
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date) === todayDash)
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     // المحصّل هذا العام (تحديث 55 — بطلب عبده): كل سندات قبض السنة الحالية
     // (إيجار + خدمات) حسب تاريخ الدفع وبتوقيت البرنامج، بنفس منطق الشهر
     const yearPrefix = String(now.getFullYear());
     const collectedThisYear = payments
-      .filter((p) => !calc.isHeldPayment(p) && calc.fmtDate(p.payment_date).startsWith(yearPrefix))
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.fmtDate(p.payment_date).startsWith(yearPrefix))
       .reduce((s, p) => s + Number(p.amount || 0), 0);
     const [rawContracts] = await Promise.all([db.list('contracts')]);
     const arrearsList = contracts
@@ -2020,6 +2024,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const perMethodDash = new Map();
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
+      if (isEjarOwner(p)) continue;
       if (!calc.fmtDate(p.payment_date).startsWith(ym)) continue;
       const key = p.method || 'تحويل';
       const b = perMethodDash.get(key) || { total: 0, count: 0 };
@@ -2034,6 +2039,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const perMethodToday = new Map();
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
+      if (isEjarOwner(p)) continue;
       if (calc.fmtDate(p.payment_date) !== todayDash) continue;
       const key = p.method || 'تحويل';
       const b = perMethodToday.get(key) || { total: 0, count: 0 };
@@ -2048,6 +2054,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const perMethodYear = new Map();
     for (const p of payments) {
       if (calc.isHeldPayment(p)) continue;
+      if (isEjarOwner(p)) continue;
       if (!calc.fmtDate(p.payment_date).startsWith(yearPrefix)) continue;
       const key = p.method || 'تحويل';
       const b = perMethodYear.get(key) || { total: 0, count: 0 };
@@ -2058,6 +2065,18 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const collectedYearByMethod = groupMethodRows(
       [...perMethodYear.entries()].map(([method, b]) => ({ method, total: calc.round2(b.total), count: b.count })),
     );
+    // المحصّل عبر منصة إيجار لحساب المالك (تحديث 92): أرقامه المستقلة
+    // لكارته المنفصل — اليوم والشهر والسنة وعدد السندات (غير المحتجَز فقط)
+    const ejarOwnerPayments = payments.filter((p) => isEjarOwner(p) && !calc.isHeldPayment(p));
+    const ejarOwnerToday = calc.round2(ejarOwnerPayments
+      .filter((p) => calc.fmtDate(p.payment_date) === todayDash)
+      .reduce((s, p) => s + Number(p.amount || 0), 0));
+    const ejarOwnerMonth = calc.round2(ejarOwnerPayments
+      .filter((p) => calc.fmtDate(p.payment_date).startsWith(ym))
+      .reduce((s, p) => s + Number(p.amount || 0), 0));
+    const ejarOwnerYear = calc.round2(ejarOwnerPayments
+      .filter((p) => calc.fmtDate(p.payment_date).startsWith(yearPrefix))
+      .reduce((s, p) => s + Number(p.amount || 0), 0));
     // العربون المحتجَز (تحديث 61 — بطلب عبده): يظهر على الشاشة الرئيسية
     // كمبلغ معلومة فقط — ويبقى خارج المحصّل وكل الإجماليات كما في تحديث 60.
     const depositPayments = payments.filter((p) => calc.isDepositPayment(p));
@@ -2085,6 +2104,10 @@ app.get('/api/dashboard', auth, async (req, res) => {
       collected_today: calc.round2(collectedToday),
       collected_today_by_method: collectedTodayByMethod,
       collected_this_month: collectedThisMonth,
+      ejar_owner_today: ejarOwnerToday,
+      ejar_owner_this_month: ejarOwnerMonth,
+      ejar_owner_this_year: ejarOwnerYear,
+      ejar_owner_count: ejarOwnerPayments.length,
       contracts_total: contractsTotal,
       contracts_count: activeContracts.length,
       deposits_total: depositsTotal,
