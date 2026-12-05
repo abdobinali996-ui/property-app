@@ -4,12 +4,12 @@ const crypto = require('crypto');
 const express = require('express');
 const ExcelJS = require('exceljs');
 const db = require('./db');
-const calc = require('./calc');
-const drive = require('./drive');
+const calc = require('./lib/calc');
+const drive = require('./lib/drive');
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
-app.use(express.static(__dirname));
+app.use(express.static(path.join(__dirname, 'public')));
 
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'change-me-123';
@@ -1979,6 +1979,32 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const collectedThisYear = payments
       .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p).startsWith(yearPrefix))
       .reduce((s, p) => s + Number(p.amount || 0), 0);
+    // تفصيل المحصّل حسب اليوم والشهر (تحديث 104 — بطلب عبده: «هذا الشهر
+    // ادوس يطلعلي كل يوم حصل كام وهذا العام ادوس يطلع كل شهر كام»): بنفس
+    // منطق الإجماليات تماماً — تاريخ العملية (method_date إن وُجد)،
+    // الأموال المحتجَزة مستثناة، ومنصة إيجار لحساب المالك مستثناة
+    const collectedThisMonthByDay = Object.values(payments
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p).startsWith(ym))
+      .reduce((m, p) => {
+        const d = calc.paymentEffDate(p);
+        m[d] = m[d] || { date: d, total: 0, count: 0 };
+        m[d].total = calc.round2(m[d].total + Number(p.amount || 0));
+        m[d].count += 1;
+        return m;
+      }, {}))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const collectedThisYearByMonth = [];
+    for (let mo = 0; mo < 12; mo += 1) collectedThisYearByMonth.push({ month: `${yearPrefix}-${String(mo + 1).padStart(2, '0')}`, total: 0, count: 0 });
+    for (const p of payments) {
+      if (calc.isHeldPayment(p) || isEjarOwner(p)) continue;
+      const d = calc.paymentEffDate(p);
+      if (!d.startsWith(yearPrefix)) continue;
+      const row = collectedThisYearByMonth[Number(d.slice(5, 7)) - 1];
+      if (!row) continue;
+      row.total = calc.round2(row.total + Number(p.amount || 0));
+      row.count += 1;
+    }
+    collectedThisYearByMonth.sort((a, b) => b.month.localeCompare(a.month));
     const [rawContracts] = await Promise.all([db.list('contracts')]);
     const arrearsList = contracts
       .filter((c) => c.arrears > 0)
@@ -2176,6 +2202,8 @@ app.get('/api/dashboard', auth, async (req, res) => {
       collected_today: calc.round2(collectedToday),
       collected_today_by_method: collectedTodayByMethod,
       collected_this_month: collectedThisMonth,
+      collected_this_month_by_day: collectedThisMonthByDay,
+      collected_this_year_by_month: collectedThisYearByMonth,
       ejar_owner_today: ejarOwnerToday,
       ejar_owner_this_month: ejarOwnerMonth,
       ejar_owner_this_year: ejarOwnerYear,
@@ -2697,7 +2725,7 @@ app.post('/api/listings/:id/reject', auth, adminOnly, async (req, res) => {
 
 // أي مسار آخر يعيد واجهة التطبيق
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 const PORT = process.env.PORT || 3000;
