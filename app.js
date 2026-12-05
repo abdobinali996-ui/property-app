@@ -425,6 +425,9 @@ async function viewDashboard() {
   // ما انتهى تاريخه تلقائياً (تحديث 69)
   const endedContracts = CACHE.contracts.filter((c) => c.status === 'ended');
   const endedTotal = endedContracts.reduce((s, c) => s + Number(c.rent_amount || 0), 0);
+  // مواعيد سداد الباقي (تحديث 101): أقرب موعد بين العقود التي عليها باقي
+  const remDueList = d.remaining_due_list || [];
+  const remOverdue = remDueList.filter((r) => r.status === 'متأخر').length;
   main().innerHTML = `
     <div class="cards">
       <div class="card good" style="cursor:pointer" onclick="showCollectedTodayDetails()" title="اضغط لعرض محصّل اليوم مقسماً حسب طريقة الدفع"><div class="lbl">المحصّل اليوم <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_today ?? 0)}</div></div>
@@ -434,6 +437,7 @@ async function viewDashboard() {
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المستحق والمتأخر عند كل مستأجر"><div class="lbl">المستحق هذا الشهر <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.due_this_month)}</div></div>
       <div class="card warn" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المتأخرات عند كل مستأجر"><div class="lbl">إجمالي المتأخرات <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_arrears)}</div></div>
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض التفاصيل عند كل مستأجر"><div class="lbl">إجمالي الباقي (من كل العقود) <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_remaining ?? 0)}</div></div>
+      <div class="card ${remOverdue ? 'warn' : ''}" style="cursor:pointer" onclick="showRemainingDueDetails()" title="اضغط لعرض مواعيد سداد الباقي عند كل مستأجر"><div class="lbl">تواريخ سداد الباقي <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${remDueList.length} مستأجر</div><div class="muted">${remDueList.length ? `أقرب موعد: ${esc(fmtHijriFull(remDueList[0].due_date))}${remOverdue ? ` · منها ${remOverdue} متأخر` : ''}` : 'لا يوجد باقي غير مسدد'}</div></div>
       <div class="card"><div class="lbl">عقارات / وحدات</div><div class="num">${d.counts.properties} / ${d.counts.units}</div></div>
       <div class="card"><div class="lbl">مستأجرون / عقود سارية</div><div class="num">${d.counts.tenants} / ${d.counts.active_contracts}</div></div>
       <div class="card"><div class="lbl">عدد المستأجرين</div><div class="num">${d.tenants_count ?? d.counts.tenants}</div></div>
@@ -2133,6 +2137,29 @@ async function showInsuranceDetails() {
     <div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
 }
 
+// مواعيد سداد الباقي (تحديث 101 — بطلب عبده: «اربط تواريخ سداد الباقي برا
+// بحيث لو دخلت عليها اعرف المواعيد»): قائمة من لوحة المتابعة بكل عقد عليه
+// باقي غير مسدد وموعد سداده — الموعد اليدوي المتفق عليه مع المستأجر إن
+// وُجد، وإلا تاريخ استحقاق القسط؛ مرتبة حسب أقرب موعد
+async function showRemainingDueDetails() {
+  const d = await api('/api/dashboard');
+  const list = d.remaining_due_list || [];
+  if (!list.length) { openModal('📅 تواريخ سداد الباقي', '<p class="muted">لا يوجد أي باقي غير مسدد حالياً — كل الأقساط مسددة بالكامل.</p><div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>'); return; }
+  const overdueCount = list.filter((r) => r.status === 'متأخر').length;
+  openModal('📅 تواريخ سداد الباقي', `
+    <p class="muted">${list.length} عقد عليه باقي غير مسدد${overdueCount ? ` — منها ${overdueCount} متأخر` : ''} — مرتبة حسب أقرب موعد. «حسب الاتفاق» يعني الموعد اللي كتبته في السند مع المستأجر، و«استحقاق القسط» يعني تاريخ القسط المحسوب.</p>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>المستأجر</th><th>الوحدة / العقار</th><th>القسط</th><th>الباقي</th><th>موعد السداد</th><th>المصدر</th></tr></thead>
+    <tbody>${list.map((r) => `<tr>
+      <td>${esc(r.tenant_name || '')}</td>
+      <td>${esc(r.unit_name || '')} — ${esc(r.property_name || '')}</td>
+      <td>القسط ${r.installment_index} من ${r.installments_total}</td>
+      <td class="${r.status === 'متأخر' ? 'due-red' : ''}"><strong>${money(r.remaining)}</strong>${r.status === 'متأخر' ? ' (متأخر)' : ''}</td>
+      <td>${esc(fmtHijriFull(r.due_date))} <span class="muted">(${esc(fmtGregFull(r.due_date))} م)</span></td>
+      <td>${r.due_source === 'manual' ? '🤝 حسب الاتفاق' : 'استحقاق القسط'}</td>
+    </tr>`).join('')}</tbody></table></div>
+    <div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>`);
+}
+
 // تفاصيل المحصّل عبر «منصة إيجار — لحساب المالك» (تحديث 92 — بطلب عبده):
 // مال يصل المالك مباشرة ولا يدخل إجماليات المحصّل، فيظهر هنا منفصلاً
 async function showEjarOwnerDetails() {
@@ -2672,13 +2699,14 @@ async function showReceipt(paymentId, justCreated = false) {
   const arrearsDates = !isRent || !overdue.length ? '' : (overdue.length === 1
     ? `<br><span style="font-size:12px">يستحق في ${esc(fmtHijriFull(overdue[0].due_date))} (الموافق ${esc(fmtGregFull(overdue[0].due_date))} م)</span>`
     : `<br><span style="font-size:12px">مواعيد الاستحقاق: ${overdue.map((o) => `القسط ${o.index} في ${esc(fmtHijriFull(o.due_date))}`).join('، ')}</span>`);
-  // تاريخ سداد الباقي (تحديث 100 — بطلب عبده: «خلي التاريخ انا اكتبه لان
-  // احيانا المستأجر بيديني موعد»): إن كتب عبده تاريخاً في السند فهو
-  // المعروض بعنوان «تاريخ سداد الباقي»؛ وإلا فتاريخ استحقاق القسط
-  // المحسوب كما كان (تحديث 99)
-  const remDueDate = p.remaining_due_date || (r.installment_balance ? r.installment_balance.due_date : null);
-  const remDueLabel = p.remaining_due_date ? 'تاريخ سداد الباقي' : (r.installment_balance && r.installment_balance.status === 'باقي' ? 'تستحق الدفعة التالية في' : 'تاريخ استحقاق الباقي');
-  const remDueRow = remDueDate ? `<tr><td>${remDueLabel}</td><td>${esc(fmtHijriFull(remDueDate))} (الموافق ${esc(fmtGregFull(remDueDate))} م)</td></tr>` : '';
+  // تاريخ سداد الباقي اليدوي (تحديث 100) صفٌّ مستقل: يظهر فقط إن كتب عبده
+  // تاريخاً في السند؛ وصف «تستحق الدفعة التالية في» يبقى كما كان
+  // (تحديث 92): محسوب من القسط، ويظهر فقط حين يكون الباقي «باقي»
+  // (تحديث 101 — بطلب عبده: «وتاريخ الدفعه القادمه خليها زي ما كانت»)
+  const manualDueRow = (p.remaining_due_date && r.installment_balance)
+    ? `<tr><td>تاريخ سداد الباقي</td><td>${esc(fmtHijriFull(p.remaining_due_date))} (الموافق ${esc(fmtGregFull(p.remaining_due_date))} م)</td></tr>` : '';
+  const nextDueRow = (r.installment_balance && r.installment_balance.status === 'باقي')
+    ? `<tr><td>تستحق الدفعة التالية في</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : '';
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
@@ -2704,7 +2732,7 @@ async function showReceipt(paymentId, justCreated = false) {
         ${p.notes ? `<tr><td>ملاحظات</td><td>${esc(p.notes)}</td></tr>` : ''}
         ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}${arrearsDates}</td></tr>` : ''}
         ${r.installment_balance ? `<tr><td>باقي القسط رقم ${r.installment_balance.index} من ${r.installment_balance.total}</td><td class="due-red"><strong>${money(r.installment_balance.remaining)}</strong> (${r.installment_balance.status})</td></tr>` : (r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : '')}
-        ${remDueRow}
+        ${manualDueRow}${nextDueRow}
       </table>
       <div class="amount-words">المبلغ بالحروف: ${esc(tafqeet(p.amount))}</div>
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
