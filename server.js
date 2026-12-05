@@ -2014,6 +2014,35 @@ app.get('/api/dashboard', auth, async (req, res) => {
       });
     }
     upcomingInstallments.sort((a, b) => a.due_date.localeCompare(b.due_date));
+    // مواعيد سداد الباقي (تحديث 101 — بطلب عبده: «اربط تواريخ سداد الباقي
+    // برا بحيث لو دخلت عليها اعرف المواعيد»): كل عقد سارٍ عليه باقي غير
+    // مسدد، مع موعد سداده — الموعد اليدوي المتفق عليه مع المستأجر إن وُجد
+    // على أحدث سند إيجار لذلك القسط، وإلا تاريخ استحقاق القسط المحسوب
+    const remainingDueList = [];
+    for (const c of rawContracts) {
+      if (effContractStatus(c, todayIso) !== 'active') continue;
+      const cPays = paysByContract[c.id] || [];
+      const bal = calc.installmentBalance(c, cPays);
+      if (!bal || !(Number(bal.remaining) > 0)) continue;
+      let manualDate = null;
+      const withDate = cPays
+        .filter((p) => calc.isRentPayment(p) && p.remaining_due_date)
+        .sort((a, b) => (b.id || 0) - (a.id || 0));
+      for (const p of withDate) {
+        const info = calc.installmentInfo(c, cPays, p.id);
+        if (!info || info.installment_index == null || info.installment_index === bal.index) { manualDate = calc.fmtDate(p.remaining_due_date); break; }
+      }
+      const ec = enrichedById[c.id] || {};
+      remainingDueList.push({
+        contract_id: c.id, tenant_id: c.tenant_id,
+        tenant_name: ec.tenant_name || '', unit_name: ec.unit_name || '', property_name: ec.property_name || '',
+        installment_index: bal.index, installments_total: bal.total,
+        remaining: bal.remaining, status: bal.status,
+        due_date: manualDate || bal.due_date,
+        due_source: manualDate ? 'manual' : 'computed',
+      });
+    }
+    remainingDueList.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
     // عدّادات عامة + عدد الملاك المختلفين: أسماء مالك العقارات بعد التطبيع
     // (قصّ الطرفين + دمج المسافات الداخلية + تجاهل حالة الأحرف اللاتينية)،
     // ولا تُحتسب الأسماء الفارغة.
@@ -2169,6 +2198,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
       arrears_list: arrearsList,
       expiring_soon: expiring,
       upcoming_installments: upcomingInstallments,
+      remaining_due_list: remainingDueList,
       recent_payments: recentPayments,
       tenants_count: tenantsCount,
       owners_count: ownersCount,
