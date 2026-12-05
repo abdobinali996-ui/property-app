@@ -686,9 +686,24 @@ function reminderMessageBn({ company, tenantName, amount, unitName, propertyName
     'অনুগ্রহ করে যত দ্রুত সম্ভব পরিশোধ করুন। আপনার সহযোগিতার জন্য ধন্যবাদ।',
   ].join('\n');
 }
+function reminderMessageHi({ company, tenantName, amount, unitName, propertyName }) {
+  const from = company ? `${company} की ओर से` : 'संपत्ति प्रबंधन कार्यालय की ओर से';
+  const place = unitName
+    ? `यूनिट ${unitName}${propertyName ? ` (${propertyName})` : ''} के किराए के रूप में`
+    : (propertyName ? `${propertyName} के किराए के रूप में` : 'किराए के रूप में');
+  return [
+    `प्रिय ${tenantName}, अस्सलामु अलैकुम।`,
+    `${from} सूचित किया जाता है कि, ${place} ${amount} ${CUR.label} बकाया है।`,
+    'कृपया जल्द से जल्द भुगतान करें। आपके सहयोग के लिए धन्यवाद।',
+  ].join('\n');
+}
 function preDueMessageBn({ company, amount, unitName, dueDate }) {
   const office = company || 'সম্পত্তি ব্যবস্থাপনা অফিস';
   return `${office} এর পক্ষ থেকে বন্ধুত্বপূর্ণ অনুস্মারক: ${unitName ? `ইউনিট ${unitName} এর ` : ''}ভাড়ার কিস্তি ${amount} ${CUR.label}, পরিশোধের তারিখ ${dueDate}। আপনার সহযোগিতার জন্য ধন্যবাদ।`;
+}
+function preDueMessageHi({ company, amount, unitName, dueDate }) {
+  const office = company || 'संपत्ति प्रबंधन कार्यालय';
+  return `${office} की ओर से मित्रतापूर्ण अनुस्मारक: ${unitName ? `यूनिट ${unitName} के ` : ''}किराए की किस्त ${amount} ${CUR.label}, भुगतान की तिथि ${dueDate}। आपके सहयोग के लिए धन्यवाद।`;
 }
 // اختيار القالب حسب الوضع: slots.mode = 'predue' قبل الاستحقاق،
 // وغير ذلك رسالة المتأخرات الحالية. الوضع يُحسم من تاريخ الاستحقاق.
@@ -697,11 +712,13 @@ function reminderMessageFor(lang, slots) {
     if (lang === 'en') return preDueMessageEn(slots);
     if (lang === 'ur') return preDueMessageUr(slots);
     if (lang === 'bn') return preDueMessageBn(slots);
+    if (lang === 'hi') return preDueMessageHi(slots);
     return preDueMessage(slots);
   }
   if (lang === 'en') return reminderMessageEn(slots);
   if (lang === 'ur') return reminderMessageUr(slots);
   if (lang === 'bn') return reminderMessageBn(slots);
+  if (lang === 'hi') return reminderMessageHi(slots);
   return reminderMessage(slots);
 }
 function reminderLink(phone, message) {
@@ -780,6 +797,7 @@ function openReminderModal(t, slots) {
       <option value="en">English</option>
       <option value="ur">اردو</option>
       <option value="bn">বাংলা (بنغالي)</option>
+      <option value="hi">हिन्दी (هندي)</option>
     </select></label>
     <div class="amount-words" id="reminderText" style="white-space:pre-wrap">${esc(currentMsg)}</div>
     <div class="form-actions">
@@ -792,8 +810,8 @@ function openReminderModal(t, slots) {
     currentMsg = reminderMessageFor(lang, slots);
     const box = $('#reminderText');
     box.textContent = currentMsg;
-    box.dir = (lang === 'en' || lang === 'bn') ? 'ltr' : 'rtl';
-    box.style.textAlign = (lang === 'en' || lang === 'bn') ? 'left' : '';
+    box.dir = (lang === 'en' || lang === 'bn' || lang === 'hi') ? 'ltr' : 'rtl';
+    box.style.textAlign = (lang === 'en' || lang === 'bn' || lang === 'hi') ? 'left' : '';
     $('#reminderWa').href = reminderLink(t.phone, currentMsg);
   });
   $('#copyReminder').addEventListener('click', async () => {
