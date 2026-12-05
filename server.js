@@ -455,6 +455,16 @@ for (const table of Object.keys(db.TABLES)) {
           if (md && !/^\d{4}-\d{2}-\d{2}$/.test(md)) return res.status(400).json({ error: 'تاريخ التحويل/الشيك/المنصة غير صالح' });
           bodyToSave = { ...bodyToSave, method_date: md };
         }
+        // تطبيع تاريخ سداد الباقي عند التعديل (تحديث 100): ISO صالح أو null،
+        // ولسندات الإيجار فقط
+        if (bodyToSave.remaining_due_date !== undefined || bodyToSave.purpose !== undefined) {
+          const purposeNow = bodyToSave.purpose !== undefined ? bodyToSave.purpose : existingPay.purpose;
+          const rd = bodyToSave.remaining_due_date !== undefined
+            ? (bodyToSave.remaining_due_date ? String(bodyToSave.remaining_due_date).slice(0, 10) : null)
+            : (existingPay.remaining_due_date ? calc.fmtDate(existingPay.remaining_due_date) : null);
+          if (rd && !/^\d{4}-\d{2}-\d{2}$/.test(rd)) return res.status(400).json({ error: 'تاريخ سداد الباقي غير صالح' });
+          bodyToSave = { ...bodyToSave, remaining_due_date: purposeNow === 'إيجار' ? rd : null };
+        }
         // تطبيع رقم القسط: لدفعات الإيجار فقط وضمن عدد أقساط العقد، وإلا يُصفَّر (تلقائي)
         if (bodyToSave.installment_no !== undefined || bodyToSave.purpose !== undefined || bodyToSave.contract_id !== undefined) {
           const cid = bodyToSave.contract_id !== undefined ? Number(bodyToSave.contract_id) : existingPay.contract_id;
@@ -547,6 +557,13 @@ app.post('/api/payments', auth, async (req, res) => {
     if (methodDate && !/^\d{4}-\d{2}-\d{2}$/.test(methodDate)) {
       return res.status(400).json({ error: 'تاريخ التحويل/الشيك/المنصة غير صالح' });
     }
+    // تاريخ سداد الباقي اليدوي (تحديث 100 — بطلب عبده: «خلي التاريخ انا
+    // اكتبه لان احيانا المستأجر بيديني موعد»): موعد يُتفق عليه مع المستأجر،
+    // اختياري، ويُخزَّن كما هو بصيغة ISO؛ لسندات الإيجار فقط
+    const remDueDate = body.remaining_due_date ? String(body.remaining_due_date).slice(0, 10) : null;
+    if (remDueDate && !/^\d{4}-\d{2}-\d{2}$/.test(remDueDate)) {
+      return res.status(400).json({ error: 'تاريخ سداد الباقي غير صالح' });
+    }
     const purpose = noContract ? ncPurpose
       : (calc.PAYMENT_PURPOSES.includes(body.purpose) && body.purpose !== 'تصفية إيجار' && body.purpose !== 'عربون' ? body.purpose : 'إيجار');
     const contract = noContract ? null : await db.get('contracts', Number(body.contract_id));
@@ -583,6 +600,7 @@ app.post('/api/payments', auth, async (req, res) => {
       payment_date: paymentDate,
       method: body.method || 'تحويل',
       method_date: methodDate,
+      remaining_due_date: purpose === 'إيجار' ? remDueDate : null,
       purpose,
       notes: body.notes || '',
       period_from: periodFrom,
@@ -735,6 +753,7 @@ app.get('/api/payments/:id/receipt', auth, async (req, res) => {
       payment_date: calc.fmtDate(payment.payment_date),
       period_from: payment.period_from ? calc.fmtDate(payment.period_from) : null,
       period_to: payment.period_to ? calc.fmtDate(payment.period_to) : null,
+      remaining_due_date: payment.remaining_due_date ? calc.fmtDate(payment.remaining_due_date) : null,
     };
     res.json({
       receipt_no: payment.receipt_no,
