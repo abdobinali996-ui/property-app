@@ -2339,6 +2339,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     <label>طريقة الدفع<select name="method" id="payMethod">${PAY_METHODS.map((m) => `<option ${editPayment && editPayment.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     <label id="methodDateWrap" class="hidden">تاريخ العملية (التحويل / الشيك / المنصة)<input name="method_date" id="payMethodDate" type="date" value="${editPayment && editPayment.method_date ? String(editPayment.method_date).slice(0, 10) : ''}"><span class="muted" style="display:block;font-weight:normal">إن اختلف تاريخ التحويل أو الشيك أو المنصة عن تاريخ السند اكتبه هنا — واتركه فارغاً إن كان نفسه.</span></label>
     <label id="purposeWrap">المقابل (الغرض)<select name="purpose" id="payPurpose">${PAY_PURPOSES.map((x) => `<option ${x === (editPayment ? (editPayment.purpose || 'إيجار') : 'إيجار') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label id="remDueWrap">تاريخ سداد الباقي (اختياري)<input name="remaining_due_date" id="payRemDueDate" type="date" value="${editPayment && editPayment.remaining_due_date ? String(editPayment.remaining_due_date).slice(0, 10) : ''}"><span class="muted" style="display:block;font-weight:normal">إن اتفقت مع المستأجر على موعد لسداد باقي الإيجار اكتبه هنا — يظهر في السند بدل تاريخ استحقاق القسط.</span></label>
     <p class="muted" style="margin:0">تنبيه: دفعات الإيجار فقط تُحتسب في الأقساط والمتأخرات؛ وباقي الأغراض تحصيلات لا تُنقص متأخرات الإيجار، ودفعات «خدمات» لا تظهر في كشف حساب المالك. فترة سند «خدمات» هي فترة العقد كاملة — من بدايته إلى نهايته.</p>
     <label>ملاحظات<input name="notes" value="${esc(editPayment ? (editPayment.notes || '') : '')}"></label>`,
     async (data) => {
@@ -2378,6 +2379,8 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       }
       // تاريخ العملية يُحفظ فقط لطرق التحويل/الشيك/المنصة (تحديث 56)
       if (!METHODS_WITH_DATE.includes(data.method)) data.method_date = '';
+      // تاريخ سداد الباقي يُحفظ فقط لسندات الإيجار (تحديث 100)
+      if (data.purpose !== 'إيجار') data.remaining_due_date = '';
       if (editPayment) {
         await api(`/api/payments/${editPayment.id}`, { method: 'PUT', body: JSON.stringify({ ...data, contract_id: data.contract_id ? Number(data.contract_id) : null, amount: Number(data.amount) }) });
         render();
@@ -2401,6 +2404,8 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       if (contractBox) contractBox.classList.toggle('hidden', nc);
       if (ncBox) ncBox.classList.toggle('hidden', !nc);
       if (purposeWrap) purposeWrap.classList.toggle('hidden', nc);
+      const remDue = document.getElementById('remDueWrap');
+      if (remDue) remDue.classList.toggle('hidden', nc || (form.elements.purpose && form.elements.purpose.value !== 'إيجار'));
       const svc = document.getElementById('svcPeriod');
       if (svc && nc) svc.classList.add('hidden');
       form.querySelectorAll('.pay-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === payMode));
@@ -2435,6 +2440,11 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     const syncMethodDate = () => { if (methodEl && methodDateWrap) methodDateWrap.classList.toggle('hidden', !METHODS_WITH_DATE.includes(methodEl.value)); };
     if (methodEl) methodEl.addEventListener('change', syncMethodDate);
     syncMethodDate();
+    // خانة «تاريخ سداد الباقي» تظهر فقط لسندات الإيجار بعقد (تحديث 100)
+    const remPurposeEl = document.getElementById('payPurpose');
+    const syncRemDue = () => { const w = document.getElementById('remDueWrap'); if (w) w.classList.toggle('hidden', !(remPurposeEl && remPurposeEl.value === 'إيجار') || payMode === 'nocontract'); };
+    if (remPurposeEl) remPurposeEl.addEventListener('change', syncRemDue);
+    syncRemDue();
     let periodTouched = false;
     let toTouched = false;
     // تُسنَد بعد تعريف fillInstallments بالأسفل؛ قبلها تبقى بلا عمل حتى لا
@@ -2662,10 +2672,13 @@ async function showReceipt(paymentId, justCreated = false) {
   const arrearsDates = !isRent || !overdue.length ? '' : (overdue.length === 1
     ? `<br><span style="font-size:12px">يستحق في ${esc(fmtHijriFull(overdue[0].due_date))} (الموافق ${esc(fmtGregFull(overdue[0].due_date))} م)</span>`
     : `<br><span style="font-size:12px">مواعيد الاستحقاق: ${overdue.map((o) => `القسط ${o.index} في ${esc(fmtHijriFull(o.due_date))}`).join('، ')}</span>`);
-  // تاريخ سداد الباقي (تحديث 99): صف «تستحق الدفعة التالية في» كان يظهر
-  // فقط حين يكون الباقي «باقي» (قبل حلول موعده)؛ أما إن كان «متأخراً»
-  // فلم يكن يظهر أي تاريخ إطلاقاً — فصار الصف يظهر في الحالتين، بعنوان
-  // «تاريخ استحقاق الباقي» حين يكون متأخراً
+  // تاريخ سداد الباقي (تحديث 100 — بطلب عبده: «خلي التاريخ انا اكتبه لان
+  // احيانا المستأجر بيديني موعد»): إن كتب عبده تاريخاً في السند فهو
+  // المعروض بعنوان «تاريخ سداد الباقي»؛ وإلا فتاريخ استحقاق القسط
+  // المحسوب كما كان (تحديث 99)
+  const remDueDate = p.remaining_due_date || (r.installment_balance ? r.installment_balance.due_date : null);
+  const remDueLabel = p.remaining_due_date ? 'تاريخ سداد الباقي' : (r.installment_balance && r.installment_balance.status === 'باقي' ? 'تستحق الدفعة التالية في' : 'تاريخ استحقاق الباقي');
+  const remDueRow = remDueDate ? `<tr><td>${remDueLabel}</td><td>${esc(fmtHijriFull(remDueDate))} (الموافق ${esc(fmtGregFull(remDueDate))} م)</td></tr>` : '';
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
@@ -2691,7 +2704,7 @@ async function showReceipt(paymentId, justCreated = false) {
         ${p.notes ? `<tr><td>ملاحظات</td><td>${esc(p.notes)}</td></tr>` : ''}
         ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}${arrearsDates}</td></tr>` : ''}
         ${r.installment_balance ? `<tr><td>باقي القسط رقم ${r.installment_balance.index} من ${r.installment_balance.total}</td><td class="due-red"><strong>${money(r.installment_balance.remaining)}</strong> (${r.installment_balance.status})</td></tr>` : (r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : '')}
-        ${r.installment_balance ? `<tr><td>${r.installment_balance.status === 'باقي' ? 'تستحق الدفعة التالية في' : 'تاريخ استحقاق الباقي'}</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : ''}
+        ${remDueRow}
       </table>
       <div class="amount-words">المبلغ بالحروف: ${esc(tafqeet(p.amount))}</div>
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
