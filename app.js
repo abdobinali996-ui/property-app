@@ -2655,6 +2655,17 @@ async function showReceipt(paymentId, justCreated = false) {
   if (r.property && r.property.name) puParts.push(r.property.name);
   if (r.unit && r.unit.name) puParts.push(r.unit.name);
   const propUnitRow = puParts.length ? `<tr><td>العقار / الوحدة</td><td>${esc(puParts.join(' — '))}</td></tr>` : '';
+  // مواعيد استحقاق المتأخرات (تحديث 99 — بطلب عبده): تُعرض جنب رقم
+  // المتأخرات — تاريخ واحد إن كان قسطاً واحداً متأخراً، وقائمة الأقساط
+  // بتواريخها إن تعددت
+  const overdue = r.overdue_installments || [];
+  const arrearsDates = !isRent || !overdue.length ? '' : (overdue.length === 1
+    ? `<br><span style="font-size:12px">يستحق في ${esc(fmtHijriFull(overdue[0].due_date))} (الموافق ${esc(fmtGregFull(overdue[0].due_date))} م)</span>`
+    : `<br><span style="font-size:12px">مواعيد الاستحقاق: ${overdue.map((o) => `القسط ${o.index} في ${esc(fmtHijriFull(o.due_date))}`).join('، ')}</span>`);
+  // تاريخ سداد الباقي (تحديث 99): صف «تستحق الدفعة التالية في» كان يظهر
+  // فقط حين يكون الباقي «باقي» (قبل حلول موعده)؛ أما إن كان «متأخراً»
+  // فلم يكن يظهر أي تاريخ إطلاقاً — فصار الصف يظهر في الحالتين، بعنوان
+  // «تاريخ استحقاق الباقي» حين يكون متأخراً
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
@@ -2678,9 +2689,9 @@ async function showReceipt(paymentId, justCreated = false) {
         <tr><td>مقابل</td><td>${esc(p.purpose || 'إيجار')}</td></tr>
         ${r.issued_by ? `<tr><td>أصدره</td><td>${esc(r.issued_by)}</td></tr>` : ''}
         ${p.notes ? `<tr><td>ملاحظات</td><td>${esc(p.notes)}</td></tr>` : ''}
-        ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}</td></tr>` : ''}
+        ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}${arrearsDates}</td></tr>` : ''}
         ${r.installment_balance ? `<tr><td>باقي القسط رقم ${r.installment_balance.index} من ${r.installment_balance.total}</td><td class="due-red"><strong>${money(r.installment_balance.remaining)}</strong> (${r.installment_balance.status})</td></tr>` : (r.installment ? `<tr><td>الأقساط</td><td class="paid-green"><strong>مسددة بالكامل ✓</strong></td></tr>` : '')}
-        ${r.installment_balance && r.installment_balance.status === 'باقي' ? `<tr><td>تستحق الدفعة التالية في</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : ''}
+        ${r.installment_balance ? `<tr><td>${r.installment_balance.status === 'باقي' ? 'تستحق الدفعة التالية في' : 'تاريخ استحقاق الباقي'}</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : ''}
       </table>
       <div class="amount-words">المبلغ بالحروف: ${esc(tafqeet(p.amount))}</div>
       ${r.verify_code ? `<div class="receipt-verify">${qrSvg ? `<div class="qr-box">${qrSvg}</div>` : ''}
