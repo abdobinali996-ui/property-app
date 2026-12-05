@@ -2330,7 +2330,15 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
   if (editPayment && (editPayment.purpose || 'إيجار') === 'عربون') return depositForm(editPayment);
   await refreshCache();
   const active = CACHE.contracts.filter((c) => c.status === 'active');
-  const pool = editPayment ? CACHE.contracts : active;
+  const pool = editPayment ? CACHE.contracts : [...active];
+  // عقد يُفتح من قائمة المتأخرين قد يكون منتهياً (تحديث 103 — بلاغ عبده):
+  // قائمة المتأخرين تشمل العقود المنتهية التي عليها متأخرات، ونموذج السند
+  // كان يبحث في العقود السارية فقط فلا يجده ويفتح على أول عقد سارٍ بدلاً
+  // منه — فيُضاف العقد المطلوب صراحةً إلى القائمة حتى لو منتهٍ
+  if (!editPayment && contractId) {
+    const passed = CACHE.contracts.find((c) => c.id === Number(contractId));
+    if (passed && !pool.some((c) => c.id === passed.id)) pool.push(passed);
+  }
   const sel = editPayment ? editPayment.contract_id : (contractId || (active[0] && active[0].id));
   const c0 = pool.find((c) => c.id === sel);
   // وضع السند (تحديث 59): «بعقد» افتراضياً، أو «بدون عقد — تصفية إيجار»
