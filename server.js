@@ -720,6 +720,14 @@ app.get('/api/payments/:id/receipt', auth, async (req, res) => {
     // السداد المقدم قبل الاستحقاق؛ وإن كانت الدفعة محددةً لقسط بعينه وبقي
     // منه شيء فباقي ذلك القسط هو المعروض
     const installment_balance = (contract && installment) ? calc.installmentBalanceForPayment(contract, allPays, payment) : null;
+    // الأقساط المتأخرة (تحديث 99 — بطلب عبده): كل قسط حلّ موعده وبقي
+    // منه شيء، مع تاريخ استحقاقه — لعرض مواعيد الاستحقاق جنب
+    // المتأخرات على السند (قبلها كان رقم المتأخرات بلا أي تاريخ)
+    const overdue_installments = (contract && installment)
+      ? calc.installmentCoverage(contract, allPays)
+          .filter((e) => e.remaining > 0 && e.due_date <= calc.fmtDate(calc.today()))
+          .map((e) => ({ index: e.index, due_date: e.due_date, remaining: e.remaining }))
+      : [];
     const settings = await db.getSettings();
     const verify_code = receiptVerifyCode(payment);
     const normPayment = {
@@ -737,6 +745,7 @@ app.get('/api/payments/:id/receipt', auth, async (req, res) => {
       summary,
       installment,
       installment_balance,
+      overdue_installments,
       settings,
       verify_code,
       qr_text: receiptQrText({ payment: normPayment, receipt_no: payment.receipt_no, tenant: tenantOut, settings, verify_code }),
