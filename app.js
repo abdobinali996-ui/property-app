@@ -1140,7 +1140,7 @@ function letterText(lang, type, d) {
       `Dear Mr./Ms. ${d.tenantName},`,
       `Tenant of unit (${d.unitName}) at property (${d.propertyName}).`,
       `Please be informed that the annual rent for the above unit will become ${d.newAmount} ${CUR.code} per year instead of ${d.oldAmount} ${CUR.code}, effective ${effDate}.`,
-      'Please contact the office to complete the renewal procedures. Thank you for your cooperation. This increase is as stated by the owner.',
+      'This increase is as stated by the owner. Please contact the office to complete the renewal procedures. Thank you for your cooperation.',
     ] };
     return { title: 'Notice of Eviction', paras: [
       `Dear Mr./Ms. ${d.tenantName},`,
@@ -1155,7 +1155,7 @@ function letterText(lang, type, d) {
       `محترم ${d.tenantName} صاحب/صاحبہ،`,
       `یونٹ (${d.unitName})، عمارت (${d.propertyName}) کے کرایہ دار۔`,
       `آپ کو مطلع کیا جاتا ہے کہ مذکورہ یونٹ کا سالانہ کرایہ ${d.oldAmount} ${CUR.label} سے بڑھا کر ${d.newAmount} ${CUR.label} سالانہ کر دیا گیا ہے، جو ${effDate} سے نافذ ہوگا۔`,
-      'براہ کرم تجدید کے امور مکمل کرنے کے لیے دفتر سے رابطہ فرمائیں۔ آپ کے تعاون کا شکریہ۔ یہ اضافہ مالک کے بیان کے مطابق ہے۔',
+      'یہ اضافہ مالک کے بیان کے مطابق ہے۔ براہ کرم تجدید کے امور مکمل کرنے کے لیے دفتر سے رابطہ فرمائیں۔ آپ کے تعاون کا شکریہ۔',
     ] };
     return { title: 'یونٹ خالی کرنے کی اطلاع', paras: [
       `محترم ${d.tenantName} صاحب/صاحبہ،`,
@@ -1170,7 +1170,7 @@ function letterText(lang, type, d) {
       `প্রিয় জনাব/জনাবা ${d.tenantName},`,
       `ইউনিট (${d.unitName}), সম্পত্তি (${d.propertyName}) এর ভাড়াটিয়া।`,
       `আপনাকে জানানো যাচ্ছে যে, উক্ত ইউনিটের বার্ষিক ভাড়া ${d.oldAmount} ${CUR.label} থেকে বাড়িয়ে ${d.newAmount} ${CUR.label} করা হয়েছে, যা ${effDate} থেকে কার্যকর হবে।`,
-      'নবায়নের কাজ সম্পন্ন করতে অনুগ্রহ করে অফিসে যোগাযোগ করুন। আপনার সহযোগিতার জন্য ধন্যবাদ। এই বৃদ্ধি মালিকের বিবৃতি অনুযায়ী করা হয়েছে।',
+      'এই বৃদ্ধি মালিকের বিবৃতি অনুযায়ী করা হয়েছে। নবায়নের কাজ সম্পন্ন করতে অনুগ্রহ করে অফিসে যোগাযোগ করুন। আপনার সহযোগিতার জন্য ধন্যবাদ।',
     ] };
     return { title: 'ইউনিট খালি করার নোটিশ', paras: [
       `প্রিয় জনাব/জনাবা ${d.tenantName},`,
@@ -1184,7 +1184,7 @@ function letterText(lang, type, d) {
     `السيد/ السيدة: ${d.tenantName} — المحترم،`,
     `مستأجر وحدة: ${d.unitName} — بالعقار: ${d.propertyName}.`,
     `نفيدكم بأنه تقرر تعديل القيمة الإيجارية السنوية للوحدة المذكورة أعلاه لتصبح ${d.newAmount} ${CUR.label} سنوياً بدلاً من ${d.oldAmount} ${CUR.label}، وذلك اعتباراً من تاريخ ${effDate}.`,
-    'نرجو التكرم بمراجعة المكتب لإتمام إجراءات التجديد، شاكرين لكم حسن تعاونكم. وتأتي هذه الزيادة حسب إفادة المالك.',
+    'وتأتي هذه الزيادة حسب إفادة المالك. نرجو التكرم بمراجعة المكتب لإتمام إجراءات التجديد، شاكرين لكم حسن تعاونكم.',
   ] };
   return { title: 'خطاب إخلاء وحدة سكنية', paras: [
     `السيد/ السيدة: ${d.tenantName} — المحترم،`,
