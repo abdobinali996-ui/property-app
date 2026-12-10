@@ -24,6 +24,8 @@ let CLOCK_TZ = 'Asia/Riyadh';
 let CACHE = { properties: [], units: [], tenants: [], contracts: [], settings: {} };
 let CACHE_AT = 0;
 let PAYMENTS_AT = 0;
+let DASH_CACHE = null;
+let DASH_AT = 0;
 function applyCountrySettings(settings) {
   CUR = COUNTRY_PRESETS[(settings && settings.country) || 'sa'] || COUNTRY_PRESETS.sa;
   CLOCK_TZ = CUR.tz;
@@ -42,7 +44,7 @@ async function api(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'حدث خطأ');
   // أي تعديل ناجح يُبطل الذاكرة المؤقتة فتُجلب البيانات طازجة في العرض التالي
-  if ((options.method || 'GET').toUpperCase() !== 'GET') { CACHE_AT = 0; PAYMENTS_AT = 0; CACHE.payments = null; }
+  if ((options.method || 'GET').toUpperCase() !== 'GET') { CACHE_AT = 0; PAYMENTS_AT = 0; CACHE.payments = null; DASH_AT = 0; DASH_CACHE = null; }
   return data;
 }
 
@@ -426,6 +428,13 @@ async function getPayments() {
   PAYMENTS_AT = Date.now();
   return CACHE.payments;
 }
+// أرقام لوحة المتابعة محفوظة دقيقة (تحديث 109) — أي تعديل يُبطلها فوراً
+async function getDashboard() {
+  if (DASH_CACHE && Date.now() - DASH_AT < 60000) return DASH_CACHE;
+  DASH_CACHE = await api('/api/dashboard');
+  DASH_AT = Date.now();
+  return DASH_CACHE;
+}
 const propName = (id) => (CACHE.properties.find((p) => p.id === Number(id)) || {}).name || '';
 const unitName = (id) => (CACHE.units.find((u) => u.id === Number(id)) || {}).name || '';
 const tenantName = (id) => (CACHE.tenants.find((t) => t.id === Number(id)) || {}).name || '';
@@ -434,7 +443,7 @@ const CONTRACT_STATUS = { active: ['سارٍ', 'green'], renewed: ['مُجدَّ
 
 // ---------------- لوحة المتابعة ----------------
 async function viewDashboard() {
-  const [, d] = await Promise.all([refreshCache(), api('/api/dashboard')]);
+  const [, d] = await Promise.all([refreshCache(), getDashboard()]);
   // العقود المنتهية (تحديث 70 — بطلب عبده): حالتها الفعلية من الخادم تشمل
   // ما انتهى تاريخه تلقائياً (تحديث 69)
   const endedContracts = CACHE.contracts.filter((c) => c.status === 'ended');
@@ -518,7 +527,7 @@ async function viewDashboard() {
 
 // تفاصيل بطاقة «المستحق»: مستحق هذا الشهر المتبقي والمتأخرات عند كل مستأجر
 async function showDuesDetails() {
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const rows = d.dues_list || [];
   const totOwed = rows.reduce((s, r) => s + (Number(r.owed_now) || 0), 0);
   openModal('المستحقات والمتأخرات — عند مين؟', rows.length ? `
@@ -536,7 +545,7 @@ async function showDuesDetails() {
 
 // تفصيل «المحصّل اليوم» عند الضغط على بطاقته — نفس أقسام الشهر (تحديث 72)
 async function showCollectedTodayDetails() {
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const groups = d.collected_today_by_method || [];
   const totCount = groups.reduce((s, g) => s + (Number(g.count) || 0), 0);
   openModal('المحصّل اليوم — حسب طريقة الدفع', groups.length ? `
@@ -553,7 +562,7 @@ async function showCollectedTodayDetails() {
 // أولاً جدول يوم بيوم — كل يوم حُصّل فيه كام — ثم تقسيم الشهر حسب طريقة
 // الدفع كما كان. الأيام بلا تحصيل لا تظهر.
 async function showCollectedDetails() {
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const days = d.collected_this_month_by_day || [];
   const groups = d.collected_by_method || [];
   const totCount = groups.reduce((s, g) => s + (Number(g.count) || 0), 0);
@@ -582,7 +591,7 @@ const monthLabelAr = (ym) => { const [y, m] = String(ym).split('-'); return `${A
 // أولاً جدول شهر بشهر — كل شهر حُصّل فيه كام (كل شهور السنة تظهر حتى
 // الفارغة لتعرف أي شهر كان فاضياً) — ثم تقسيم العام حسب طريقة الدفع
 async function showCollectedYearDetails() {
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const months = d.collected_this_year_by_month || [];
   const groups = d.collected_year_by_method || [];
   const totCount = groups.reduce((s, g) => s + (Number(g.count) || 0), 0);
@@ -2200,7 +2209,7 @@ async function showInsuranceDetails() {
 // باقي غير مسدد وموعد سداده — الموعد اليدوي المتفق عليه مع المستأجر إن
 // وُجد، وإلا تاريخ استحقاق القسط؛ مرتبة حسب أقرب موعد
 async function showRemainingDueDetails() {
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const list = d.remaining_due_list || [];
   if (!list.length) { openModal('📅 تواريخ سداد الباقي', '<p class="muted">لا يوجد أي باقي غير مسدد حالياً — كل الأقساط مسددة بالكامل.</p><div class="form-actions"><button class="btn" onclick="closeModal()">إغلاق</button></div>'); return; }
   const overdueCount = list.filter((r) => r.status === 'متأخر').length;
@@ -2222,7 +2231,7 @@ async function showRemainingDueDetails() {
 // مال يصل المالك مباشرة ولا يدخل إجماليات المحصّل، فيظهر هنا منفصلاً
 async function showEjarOwnerDetails() {
   await refreshCache();
-  const d = await api('/api/dashboard');
+  const d = await getDashboard();
   const allPayments = await api('/api/payments');
   CACHE.payments = allPayments;
   const contractById = Object.fromEntries(CACHE.contracts.map((c) => [c.id, c]));
