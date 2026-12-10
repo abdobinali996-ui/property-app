@@ -19,6 +19,11 @@ const COUNTRY_PRESETS = {
 };
 let CUR = COUNTRY_PRESETS.sa;
 let CLOCK_TZ = 'Asia/Riyadh';
+// بيانات مشتركة محفوظة مؤقتاً لتسريع التنقل بين الخانات (تحديث 108):
+// تُجلب مرة وتُستخدم لمدة دقيقة، وأي تعديل ناجح يُبطلها فتُجلب طازجة فوراً
+let CACHE = { properties: [], units: [], tenants: [], contracts: [], settings: {} };
+let CACHE_AT = 0;
+let PAYMENTS_AT = 0;
 function applyCountrySettings(settings) {
   CUR = COUNTRY_PRESETS[(settings && settings.country) || 'sa'] || COUNTRY_PRESETS.sa;
   CLOCK_TZ = CUR.tz;
@@ -36,6 +41,8 @@ async function api(path, options = {}) {
   if (res.status === 401) { logout(); throw new Error('انتهت الجلسة'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'حدث خطأ');
+  // أي تعديل ناجح يُبطل الذاكرة المؤقتة فتُجلب البيانات طازجة في العرض التالي
+  if ((options.method || 'GET').toUpperCase() !== 'GET') { CACHE_AT = 0; PAYMENTS_AT = 0; CACHE.payments = null; }
   return data;
 }
 
@@ -401,15 +408,23 @@ async function render() {
   try { await views[currentView](); } catch (e) { main().innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 }
 
-// بيانات مشتركة
-let CACHE = { properties: [], units: [], tenants: [], contracts: [], settings: {} };
+// بيانات مشتركة: تُحتفظ بها دقيقة واحدة لتسريع التنقل،
+// وأي تعديل ناجح يُبطلها من داخل api() فتُجلب طازجة فوراً
 async function refreshCache() {
+  if (Date.now() - CACHE_AT < 60000) return;
   const [properties, units, tenants, contracts, settings] = await Promise.all([
     api('/api/properties'), api('/api/units'), api('/api/tenants'), api('/api/contracts-full'),
     api('/api/settings').catch(() => ({})),
   ]);
-  CACHE = { properties, units, tenants, contracts, settings };
+  CACHE = { properties, units, tenants, contracts, settings, payments: CACHE.payments };
+  CACHE_AT = Date.now();
   applyCountrySettings(CACHE.settings);
+}
+async function getPayments() {
+  if (CACHE.payments && Date.now() - PAYMENTS_AT < 60000) return CACHE.payments;
+  CACHE.payments = await api('/api/payments');
+  PAYMENTS_AT = Date.now();
+  return CACHE.payments;
 }
 const propName = (id) => (CACHE.properties.find((p) => p.id === Number(id)) || {}).name || '';
 const unitName = (id) => (CACHE.units.find((u) => u.id === Number(id)) || {}).name || '';
@@ -419,8 +434,7 @@ const CONTRACT_STATUS = { active: ['سارٍ', 'green'], renewed: ['مُجدَّ
 
 // ---------------- لوحة المتابعة ----------------
 async function viewDashboard() {
-  await refreshCache();
-  const d = await api('/api/dashboard');
+  const [, d] = await Promise.all([refreshCache(), api('/api/dashboard')]);
   // العقود المنتهية (تحديث 70 — بطلب عبده): حالتها الفعلية من الخادم تشمل
   // ما انتهى تاريخه تلقائياً (تحديث 69)
   const endedContracts = CACHE.contracts.filter((c) => c.status === 'ended');
@@ -2001,8 +2015,7 @@ function renewContract(id) {
 
 // ---------------- سندات القبض والدفعات ----------------
 async function viewPayments() {
-  await refreshCache();
-  const payments = await api('/api/payments');
+  const [, payments] = await Promise.all([refreshCache(), getPayments()]);
   const sorted = [...payments].sort((a, b) => (b.receipt_no || 0) - (a.receipt_no || 0));
   const contractById = Object.fromEntries(CACHE.contracts.map((c) => [c.id, c]));
   main().innerHTML = `
@@ -2065,8 +2078,7 @@ async function restorePayment(id) {
 // تبويب مستقل لمبالغ الحجز بلا عقود: القائمة تُظهر «استلمت من مين» وبكم
 // ومتى وعلى أي عقار/وحدة، وزر الاستلام يفتح نموذجاً خاصاً بسيطاً.
 async function viewDeposits() {
-  await refreshCache();
-  const payments = await api('/api/payments');
+  const [, payments] = await Promise.all([refreshCache(), getPayments()]);
   const list = payments
     .filter((p) => (p.purpose || 'إيجار') === 'عربون')
     .sort((a, b) => (b.receipt_no || 0) - (a.receipt_no || 0));
@@ -2889,8 +2901,7 @@ async function shareDocPdf() {
 
 // ---------------- المصروفات ----------------
 async function viewExpenses() {
-  await refreshCache();
-  const expenses = await api('/api/expenses');
+  const [, expenses] = await Promise.all([refreshCache(), api('/api/expenses')]);
   const sorted = [...expenses].sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)));
   main().innerHTML = `
     <div class="section">
@@ -2910,8 +2921,7 @@ async function viewExpenses() {
 // نفس سجلات المصروفات وسنداتها المرقّمة — باب ثانٍ لنفس البيانات بلا أي تكرار:
 // الإضافة من هنا تمرّ بنموذج المصروف نفسه فيُصدَر السند المرقّم ويُعرض للطباعة.
 async function viewVouchers() {
-  await refreshCache();
-  const expenses = await api('/api/expenses');
+  const [, expenses] = await Promise.all([refreshCache(), api('/api/expenses')]);
   const sorted = [...expenses].sort((a, b) => (b.voucher_no || 0) - (a.voucher_no || 0));
   main().innerHTML = `
     <div class="section">
