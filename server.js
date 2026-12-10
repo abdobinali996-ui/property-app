@@ -237,10 +237,13 @@ function effContractStatus(c, todayIso) {
   if (c.status === 'active' && c.end_date && calc.fmtDate(c.end_date) < todayIso) return 'ended';
   return c.status;
 }
-async function enrichedContracts() {
-  const [contracts, units, tenants, payments, properties] = await Promise.all([
-    db.list('contracts'), db.list('units'), db.list('tenants'), db.list('payments'), db.list('properties'),
-  ]);
+async function enrichedContracts(prefetched) {
+  // تحديث 109: يقبل جداول مجلوبة مسبقاً حتى لا تُجلب مرتين في نفس الطلب
+  const [contracts, units, tenants, payments, properties] = prefetched
+    ? [prefetched.contracts, prefetched.units, prefetched.tenants, prefetched.payments, prefetched.properties]
+    : await Promise.all([
+      db.list('contracts'), db.list('units'), db.list('tenants'), db.list('payments'), db.list('properties'),
+    ]);
   const unitById = Object.fromEntries(units.map((u) => [u.id, u]));
   const tenantById = Object.fromEntries(tenants.map((t) => [t.id, t]));
   const propById = Object.fromEntries(properties.map((p) => [p.id, p]));
@@ -1954,8 +1957,15 @@ app.get('/api/audit', auth, async (req, res) => {
 // ---------- لوحة المتابعة ----------
 app.get('/api/dashboard', auth, async (req, res) => {
   try {
-    const contracts = await enrichedContracts();
-    const payments = await db.list('payments');
+    // تحديث 109: كل جدول يُجلب مرة واحدة بالتوازي ويُعاد استخدامه في كل
+    // حسابات اللوحة (قبل كده كانت الجداول تُجلب مرتين ورا بعض فاللوحة تقيلة)
+    const [rawContracts, unitsList, tenantsList, payments, propertiesList, expensesList] = await Promise.all([
+      db.list('contracts'), db.list('units'), db.list('tenants'),
+      db.list('payments'), db.list('properties'), db.list('expenses'),
+    ]);
+    const contracts = await enrichedContracts({
+      contracts: rawContracts, units: unitsList, tenants: tenantsList, payments, properties: propertiesList,
+    });
     const now = calc.today(); // يوم الرياض — لا يوم الخادم
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     // الأموال المحتجَزة (عربون/تأمين) مستثناة من المحصّلات: مبالغ معلّقة
@@ -2005,7 +2015,6 @@ app.get('/api/dashboard', auth, async (req, res) => {
       row.count += 1;
     }
     collectedThisYearByMonth.sort((a, b) => b.month.localeCompare(a.month));
-    const [rawContracts] = await Promise.all([db.list('contracts')]);
     const arrearsList = contracts
       .filter((c) => c.arrears > 0)
       .sort((a, b) => b.arrears - a.arrears)
@@ -2072,9 +2081,8 @@ app.get('/api/dashboard', auth, async (req, res) => {
     // عدّادات عامة + عدد الملاك المختلفين: أسماء مالك العقارات بعد التطبيع
     // (قصّ الطرفين + دمج المسافات الداخلية + تجاهل حالة الأحرف اللاتينية)،
     // ولا تُحتسب الأسماء الفارغة.
-    const propertiesList = await db.list('properties');
-    const unitsCount = (await db.list('units')).length;
-    const tenantsCount = (await db.list('tenants')).length;
+    const unitsCount = unitsList.length;
+    const tenantsCount = tenantsList.length;
     const ownersCount = new Set(
       propertiesList
         .map((p) => calc.normalizeOwnerName(p.owner_name))
@@ -2232,7 +2240,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
       owners_count: ownersCount,
       office_balance: calc.round2(
         payments.filter((p) => calc.isOfficePayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0)
-        - (await db.list('expenses')).filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
+        - expensesList.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
       properties_count: propertiesList.length,
       units_count: unitsCount,
       counts: {
