@@ -629,6 +629,9 @@ app.post('/api/payments/:id/convert-to-rent', auth, async (req, res) => {
     if (calc.paymentPurpose(payment) !== 'عربون') {
       return res.status(400).json({ error: 'هذا السند ليس سند عربون — التحويل متاح لسندات العربون فقط' });
     }
+    if (Number(payment.refunded_amount || 0) > 0) {
+      return res.status(400).json({ error: 'هذا العربون رُدّ منه مبلغ من قبل — لا يمكن تحويله كاملاً لدفعة إيجار' });
+    }
     const contract = await db.get('contracts', Number((req.body || {}).contract_id));
     if (!contract) return res.status(400).json({ error: 'اختر العقد الذي ستُرحَّل إليه الدفعة' });
     const per = calc.paymentPeriod(contract, { payment_date: calc.fmtDate(payment.payment_date) });
@@ -654,6 +657,10 @@ app.post('/api/payments/:id/convert-to-rent', auth, async (req, res) => {
 // القبض نفسه حتى لا يُردّ مرتين. فئة الرد مستثناة من كشوف الملاك والملخص
 // الشهري: مال المستأجر راجع له، ليس مصروف مالك ولا مكتب.
 const INSURANCE_REFUND_CATEGORY = 'رد تأمين';
+// «رد عربون» (تحديث 110 — بطلب عبده: «احيانا برجعه للمستاجر عايز حل بدل
+// حذف السند»): نفس منطق رد التأمين — سند صرف بفئة مستقلة، ويُخصم من
+// المردود على سند العربون نفسه، ومستثنى من كشوف الملاك والملخص الشهري.
+const DEPOSIT_REFUND_CATEGORY = 'رد عربون';
 app.post('/api/payments/:id/refund-insurance', auth, async (req, res) => {
   try {
     const payment = await db.get('payments', Number(req.params.id));
@@ -683,6 +690,46 @@ app.post('/api/payments/:id/refund-insurance', auth, async (req, res) => {
       expense_date: expenseDate,
       description: `تصفية تأمين — رد لمستأجر العقد (سند قبض رقم ${String(payment.receipt_no).padStart(4, '0')})${note ? ' — ' + note : ''}`,
       payee: tenant ? tenant.name : '',
+      payment_method: req.body && req.body.payment_method ? String(req.body.payment_method) : (payment.method || 'تحويل'),
+      created_by: req.user ? req.user.username : '',
+    });
+    const row = await db.update('payments', payment.id, { refunded_amount: calc.round2(already + amount) });
+    await audit(req, 'payments', payment.id, 'update', row);
+    await audit(req, 'expenses', expense.id, 'create', expense);
+    await takeSnapshot('auto');
+    res.status(201).json({ payment: row, expense });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// ردّ عربون لمن دفعه (تحديث 110 — بطلب عبده): لو الحجز ما تمش ورجع
+// العربون لصاحبه كله أو جزء منه، يُنشأ سند صرف بفئة «رد عربون» برقمه،
+// ويُخصم من «المردود» على سند العربون نفسه حتى لا يُردّ مرتين، ويقلّ
+// العربون المحتجَز تلقائياً — بدل حذف سند القبض وضياع أثره. سند القبض
+// الأصلي يبقى كما هو بتاريخه ومبلغه.
+app.post('/api/payments/:id/refund-deposit', auth, async (req, res) => {
+  try {
+    const payment = await db.get('payments', Number(req.params.id));
+    if (!payment || payment.deleted_at) return res.status(404).json({ error: 'السند غير موجود' });
+    if (calc.paymentPurpose(payment) !== 'عربون') {
+      return res.status(400).json({ error: 'هذا السند ليس سند عربون — الرد متاح لسندات العربون فقط' });
+    }
+    const already = Number(payment.refunded_amount || 0);
+    const remaining = calc.round2(Number(payment.amount || 0) - already);
+    if (remaining <= 0) return res.status(400).json({ error: 'العربون مردود بالكامل من قبل' });
+    const amount = req.body && req.body.amount != null ? Number(req.body.amount) : remaining;
+    if (!(amount > 0)) return res.status(400).json({ error: 'أدخل مبلغ الرد' });
+    if (amount > remaining) return res.status(400).json({ error: `مبلغ الرد أكبر من العربون المتبقي (${remaining})` });
+    const expenseDate = req.body && req.body.expense_date ? String(req.body.expense_date).slice(0, 10) : calc.fmtDate(new Date());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) return res.status(400).json({ error: 'تاريخ الرد غير صالح' });
+    const note = req.body && req.body.notes ? String(req.body.notes).trim() : '';
+    const expense = await db.insert('expenses', {
+      property_id: payment.property_id || null,
+      unit_id: payment.unit_id || null,
+      category: DEPOSIT_REFUND_CATEGORY,
+      amount,
+      expense_date: expenseDate,
+      description: `رد عربون حجز (سند قبض رقم ${String(payment.receipt_no).padStart(4, '0')})${note ? ' — ' + note : ''}`,
+      payee: payment.payer_name || '',
       payment_method: req.body && req.body.payment_method ? String(req.body.payment_method) : (payment.method || 'تحويل'),
       created_by: req.user ? req.user.username : '',
     });
@@ -1071,7 +1118,7 @@ async function ownerStatementData(property, from, to) {
     .sort((a, b) => a.date.localeCompare(b.date));
   // دفعات المالك نوع مستقل: لا تختلط بالمصروفات العادية، والصافي = إيراد − مصروفات − دفعات
   // و«رد تأمين» (تحديث 64) ليس مصروفاً على المالك أصلاً: مال مستأجر راجع له
-  const expenseRows = propExpenses.filter((e) => e.category !== OWNER_PAYOUT_CATEGORY && e.category !== INSURANCE_REFUND_CATEGORY);
+  const expenseRows = propExpenses.filter((e) => e.category !== OWNER_PAYOUT_CATEGORY && e.category !== INSURANCE_REFUND_CATEGORY && e.category !== DEPOSIT_REFUND_CATEGORY);
   const payoutRows = propExpenses.filter((e) => e.category === OWNER_PAYOUT_CATEGORY);
 
   const totalIncome = incomeRows.reduce((s, r) => s + r.amount, 0);
@@ -1127,7 +1174,7 @@ async function ownersData() {
     }
     for (const e of expenses) {
       if (e.property_id == null || !g.property_ids.has(e.property_id)) continue;
-      if (e.category === INSURANCE_REFUND_CATEGORY) continue; // رد تأمين: مال مستأجر، لا مصروف ولا دفعة مالك (تحديث 64)
+      if (e.category === INSURANCE_REFUND_CATEGORY || e.category === DEPOSIT_REFUND_CATEGORY) continue; // رد تأمين/عربون: مال مستأجر، لا مصروف ولا دفعة مالك (تحديث 64 و110)
       if (e.category === OWNER_PAYOUT_CATEGORY) payouts += Number(e.amount) || 0;
       else expTotal += Number(e.amount) || 0;
     }
@@ -1560,7 +1607,7 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
     const ejarOwnerMonthList = monthAll.filter(isEjarOwnerM);
     const monthPayments = monthAll.filter((p) => !isEjarOwnerM(p));
     // وردّ التأمين مستثنى من مصروفات الشهر أيضاً (تحديث 64): مال مستأجر راجع له
-    const monthExpenses = expenses.filter((e) => inMonth(e.expense_date) && e.category !== INSURANCE_REFUND_CATEGORY);
+    const monthExpenses = expenses.filter((e) => inMonth(e.expense_date) && e.category !== INSURANCE_REFUND_CATEGORY && e.category !== DEPOSIT_REFUND_CATEGORY);
 
     // تجميع حسب العقار: التحصيل عبر عقد ← وحدة ← عقار، والمصروفات بعقارها المباشر
     const perProp = new Map();
@@ -2186,7 +2233,9 @@ app.get('/api/dashboard', auth, async (req, res) => {
     // العربون المحتجَز (تحديث 61 — بطلب عبده): يظهر على الشاشة الرئيسية
     // كمبلغ معلومة فقط — ويبقى خارج المحصّل وكل الإجماليات كما في تحديث 60.
     const depositPayments = payments.filter((p) => calc.isDepositPayment(p));
-    const depositsTotal = calc.round2(depositPayments.reduce((s, p) => s + Number(p.amount || 0), 0));
+    // المحتجَز فعلياً = المستلم − المردود (تحديث 110): ردّ العربون ينقّص الكارت
+    const depositsHeldOf = (p) => Math.max(0, Number(p.amount || 0) - Number(p.refunded_amount || 0));
+    const depositsTotal = calc.round2(depositPayments.reduce((s, p) => s + depositsHeldOf(p), 0));
     const depositsThisMonth = calc.round2(depositPayments
       .filter((p) => calc.paymentEffDate(p).startsWith(ym))
       .reduce((s, p) => s + Number(p.amount || 0), 0));
@@ -2219,7 +2268,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
       contracts_total: contractsTotal,
       contracts_count: activeContracts.length,
       deposits_total: depositsTotal,
-      deposits_count: depositPayments.length,
+      deposits_count: depositPayments.filter((p) => depositsHeldOf(p) > 0).length,
       deposits_this_month: depositsThisMonth,
       insurance_total: insuranceTotal,
       insurance_count: insuranceCount,
