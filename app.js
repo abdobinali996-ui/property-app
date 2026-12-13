@@ -2092,6 +2092,10 @@ async function viewDeposits() {
     .filter((p) => (p.purpose || 'إيجار') === 'عربون')
     .sort((a, b) => (b.receipt_no || 0) - (a.receipt_no || 0));
   const total = list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  // المحتجَز فعلياً بعد الرد (تحديث 110): ردّ العربون ينقّص المحتجَز
+  const heldOf = (p) => Math.max(0, Math.round((Number(p.amount || 0) - Number(p.refunded_amount || 0)) * 100) / 100);
+  const totalHeld = Math.round(list.reduce((s, p) => s + heldOf(p), 0) * 100) / 100;
+  const totalRefunded = Math.round(list.reduce((s, p) => s + (Number(p.refunded_amount) || 0), 0) * 100) / 100;
   const propName = (id) => (CACHE.properties.find((pr) => pr.id === id) || {}).name || '';
   const unitName = (id) => (CACHE.units.find((u) => u.id === id) || {}).name || '';
   main().innerHTML = `
@@ -2099,16 +2103,19 @@ async function viewDeposits() {
       <div class="section-head"><h3>العربون — مبالغ حجز بلا عقود</h3><button class="btn primary" onclick="depositForm()">+ استلام عربون</button></div>
       <p class="muted">كل عربون استلمته محفوظ هنا بسنده: استلمت من مين، وبكم، ومتى، وعلى أي عقار أو وحدة. العربون مبلغ حجز معلّق — لا يدخل في كشوف الملاك ولا في محصّل الشهر ولا الملخص الشهري.</p>
       <div class="cards">
+        <div class="card"><div class="lbl">العربون المحتجَز حالياً</div><div class="num">${money(totalHeld)}</div></div>
         <div class="card"><div class="lbl">إجمالي العربون المستلم</div><div class="num">${money(total)}</div></div>
+        <div class="card"><div class="lbl">إجمالي المردود</div><div class="num">${money(totalRefunded)}</div></div>
         <div class="card"><div class="lbl">عدد سندات العربون</div><div class="num">${list.length}</div></div>
       </div>
       <div id="depTable" style="margin-top:12px"></div>
     </div>`;
   $('#depTable').innerHTML = list.length ? `<div class="table-wrap"><table><tr><th>رقم السند</th><th>التاريخ</th><th>استلمت من</th><th>العقار / الوحدة</th><th>المبلغ</th><th>الطريقة</th><th></th></tr>
-    ${list.map((p) => `<tr><td><strong>${String(p.receipt_no).padStart(4, '0')}</strong>${p.edit_count ? ' <span class="badge">معدّل</span>' : ''}</td><td>${esc(String(p.payment_date).slice(0, 10))}</td><td>${esc(p.payer_name || '')}</td><td>${esc([propName(p.property_id), unitName(p.unit_id)].filter(Boolean).join(' — '))}</td><td class="money">${money(p.amount)}</td><td>${esc(p.method)}${p.method_date ? `<div class="muted" style="font-size:11px">تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}</div>` : ''}</td>
+    ${list.map((p) => `<tr><td><strong>${String(p.receipt_no).padStart(4, '0')}</strong>${p.edit_count ? ' <span class="badge">معدّل</span>' : ''}</td><td>${esc(String(p.payment_date).slice(0, 10))}</td><td>${esc(p.payer_name || '')}</td><td>${esc([propName(p.property_id), unitName(p.unit_id)].filter(Boolean).join(' — '))}</td><td class="money">${money(p.amount)}${Number(p.refunded_amount || 0) > 0 ? `<div class="muted" style="font-size:11px">${heldOf(p) <= 0 ? 'تم ردّ العربون بالكامل ✓' : `رُدّ منه ${money(p.refunded_amount)} — المتبقي محتجَز ${money(heldOf(p))}`}</div>` : ''}</td><td>${esc(p.method)}${p.method_date ? `<div class="muted" style="font-size:11px">تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}</div>` : ''}</td>
       <td><button class="btn small" onclick="showReceipt(${p.id})">عرض/طباعة</button>
       <button class="btn small" onclick="editDeposit(${p.id})">تعديل</button>
-      <button class="btn small" onclick="convertDeposit(${p.id})">تحويل لدفعة إيجار</button>
+      ${heldOf(p) > 0 ? `<button class="btn small" onclick="refundDepositForm(${p.id})">↩️ رد العربون</button>` : ''}
+      ${Number(p.refunded_amount || 0) > 0 ? '' : `<button class="btn small" onclick="convertDeposit(${p.id})">تحويل لدفعة إيجار</button>`}
       ${delBtn('payments', p.id, `سند عربون ${String(p.receipt_no).padStart(4, '0')} — سيُنقل إلى السندات المحذوفة ويمكن استرجاعه`)}</td></tr>`).join('')}</table></div>`
     : '<p class="muted">لا توجد مبالغ عربون مسجلة بعد — دوس «+ استلام عربون» عند أول حجز.</p>';
 }
@@ -2170,6 +2177,33 @@ async function refundInsuranceForm(id, fromDetails = false) {
     await refreshCache();
     alert(`تم ردّ ${money(amount)} للمستأجر — اتسجلت بسند صرف رقم ${String(r.expense.voucher_no || '').padStart(4, '0')} (فئة: رد تأمين)`);
     if (fromDetails) { go('dashboard'); showInsuranceDetails(); } else { go('payments'); }
+  });
+}
+
+// ردّ عربون لمن دفعه (تحديث 110 — بطلب عبده): لو الحجز ما تمش، الرد
+// بيتسجل بسند صرف «رد عربون» ويتخصم من المحتجَز — بدل حذف سند القبض
+async function refundDepositForm(id) {
+  let p = (CACHE.payments || []).find((x) => x.id === id);
+  if (!p) { CACHE.payments = await api('/api/payments'); p = CACHE.payments.find((x) => x.id === id); }
+  if (!p) return;
+  const remaining = Math.round((Number(p.amount || 0) - Number(p.refunded_amount || 0)) * 100) / 100;
+  if (remaining <= 0) { alert('العربون مردود بالكامل من قبل'); return; }
+  formModal(`ردّ عربون — سند قبض رقم ${String(p.receipt_no || '').padStart(4, '0')}`, `
+    <p class="muted">ردّ عربون ${esc(p.payer_name || '')}: العربون المستلم ${money(p.amount)}${Number(p.refunded_amount || 0) > 0 ? ` — رُدّ منه قبل كده ${money(p.refunded_amount)}` : ''}، والمتبقي المحتجَز ${money(remaining)}. الرد هيتسجل بسند صرف «رد عربون» برقمه في خانة سندات الصرف، وسند القبض الأصلي هيفضل زي ما هو، ومش هيدخل كشوف الملاك ولا الملخص الشهري.</p>
+    <label>مبلغ الرد (${CUR.label}) *<input name="amount" type="number" step="0.01" min="0.01" max="${remaining}" required value="${remaining}"></label>
+    <div class="grid2">
+      <label>تاريخ الرد<input name="expense_date" type="date" value="${todayStr()}"></label>
+      <label>طريقة الرد<select name="payment_method">${PAY_METHODS.map((m) => `<option ${p.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    </div>
+    <label>ملاحظات (اختياري — مثل: إلغاء الحجز)<input name="notes" placeholder="سبب الرد أو أي خصم منه إن وجد"></label>`,
+  async (data) => {
+    const amount = Number(data.amount);
+    if (!(amount > 0)) throw new Error('أدخل مبلغ الرد');
+    if (amount > remaining) throw new Error(`مبلغ الرد أكبر من العربون المتبقي (${money(remaining)})`);
+    const r = await api(`/api/payments/${id}/refund-deposit`, { method: 'POST', body: JSON.stringify({ amount, expense_date: data.expense_date || undefined, payment_method: data.payment_method, notes: data.notes || '' }) });
+    await refreshCache();
+    alert(`تم ردّ ${money(amount)} — اتسجلت بسند صرف رقم ${String(r.expense.voucher_no || '').padStart(4, '0')} (فئة: رد عربون)`);
+    go('deposits');
   });
 }
 
