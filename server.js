@@ -722,8 +722,14 @@ app.post('/api/payments/:id/refund-deposit', auth, async (req, res) => {
     const expenseDate = req.body && req.body.expense_date ? String(req.body.expense_date).slice(0, 10) : calc.fmtDate(new Date());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) return res.status(400).json({ error: 'تاريخ الرد غير صالح' });
     const note = req.body && req.body.notes ? String(req.body.notes).trim() : '';
+    // العقار من سند العربون، أو من وحدة الحجز إن لم يُسجَّل العقار على السند
+    let refundPropertyId = payment.property_id || null;
+    if (!refundPropertyId && payment.unit_id) {
+      const unit = await db.get('units', payment.unit_id);
+      if (unit) refundPropertyId = unit.property_id || null;
+    }
     const expense = await db.insert('expenses', {
-      property_id: payment.property_id || null,
+      property_id: refundPropertyId,
       unit_id: payment.unit_id || null,
       category: DEPOSIT_REFUND_CATEGORY,
       amount,
