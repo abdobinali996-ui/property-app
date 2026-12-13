@@ -90,6 +90,9 @@ CREATE SEQUENCE IF NOT EXISTS voucher_seq START 1;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS voucher_no INTEGER;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payee TEXT DEFAULT '';
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payment_method TEXT DEFAULT 'نقداً';
+-- ردّ عربون بلا عقار مرتبط (تحديث 111): سند العربون قد لا يحمل عقاراً،
+-- وسند صرف الرد يجب أن يُنشأ بلا عقار بدل رفضه بقيد NOT NULL
+ALTER TABLE expenses ALTER COLUMN property_id DROP NOT NULL;
 -- ترقيم المصروفات القديمة التي بلا رقم سند صرف، بترتيب إنشائها
 WITH ranked AS (
   SELECT id, (SELECT COALESCE(MAX(voucher_no), 0) FROM expenses)
