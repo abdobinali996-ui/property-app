@@ -413,7 +413,7 @@ async function render() {
 // بيانات مشتركة: تُحتفظ بها دقيقة واحدة لتسريع التنقل،
 // وأي تعديل ناجح يُبطلها من داخل api() فتُجلب طازجة فوراً
 async function refreshCache() {
-  if (Date.now() - CACHE_AT < 60000) return;
+  if (Date.now() - CACHE_AT < 120000) return;
   const [properties, units, tenants, contracts, settings] = await Promise.all([
     api('/api/properties'), api('/api/units'), api('/api/tenants'), api('/api/contracts-full'),
     api('/api/settings').catch(() => ({})),
@@ -423,14 +423,14 @@ async function refreshCache() {
   applyCountrySettings(CACHE.settings);
 }
 async function getPayments() {
-  if (CACHE.payments && Date.now() - PAYMENTS_AT < 60000) return CACHE.payments;
+  if (CACHE.payments && Date.now() - PAYMENTS_AT < 120000) return CACHE.payments;
   CACHE.payments = await api('/api/payments');
   PAYMENTS_AT = Date.now();
   return CACHE.payments;
 }
 // أرقام لوحة المتابعة محفوظة دقيقة (تحديث 109) — أي تعديل يُبطلها فوراً
 async function getDashboard() {
-  if (DASH_CACHE && Date.now() - DASH_AT < 60000) return DASH_CACHE;
+  if (DASH_CACHE && Date.now() - DASH_AT < 120000) return DASH_CACHE;
   DASH_CACHE = await api('/api/dashboard');
   DASH_AT = Date.now();
   return DASH_CACHE;
