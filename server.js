@@ -9,6 +9,16 @@ const drive = require('./drive');
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
+// ذاكرة خادم مؤقتة للوحة المتابعة والعقود المُثراة (تحديث 112 — عبده:
+// «لسه لوحة المتابعة تقيله»): الحساب يجلب كل الجداول من قاعدة بعيدة،
+// فيُحفظ الناتج دقيقتين ويُبطل فوراً مع أي تعديل ناجح أو فاشل عبر API
+const MEMO_TTL_MS = 120000;
+let dashMemo = { at: 0, data: null };
+let contractsMemo = { at: 0, data: null };
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET') { dashMemo.at = 0; contractsMemo.at = 0; }
+  next();
+});
 app.use(express.static(__dirname));
 
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
@@ -505,7 +515,12 @@ for (const table of Object.keys(db.TABLES)) {
 
 // ---------- العقود مع الملخصات ----------
 app.get('/api/contracts-full', auth, async (req, res) => {
-  try { res.json(await enrichedContracts()); } catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    if (contractsMemo.data && Date.now() - contractsMemo.at < MEMO_TTL_MS) return res.json(contractsMemo.data);
+    const data = await enrichedContracts();
+    contractsMemo = { at: Date.now(), data };
+    res.json(data);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ---------- الدفعات وسندات القبض ----------
@@ -1677,7 +1692,7 @@ app.get('/api/reports/monthly', auth, async (req, res) => {
       services_month: calc.round2(monthPayments.filter((p) => calc.isOfficePayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0)),
       expenses_month: calc.round2(monthExpenses.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
       services_total: calc.round2(payments.filter((p) => calc.isOfficePayment(p) && !isEjarOwnerM(p)).reduce((s, p) => s + Number(p.amount || 0), 0)),
-      expenses_total: calc.round2(expenses.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
+      expenses_total: calc.round2(expenses.filter((e) => e.property_id == null && e.category !== INSURANCE_REFUND_CATEGORY && e.category !== DEPOSIT_REFUND_CATEGORY).reduce((s, e) => s + Number(e.amount || 0), 0)),
     };
     office.month_net = calc.round2(office.services_month - office.expenses_month);
     office.balance = calc.round2(office.services_total - office.expenses_total);
@@ -2010,6 +2025,7 @@ app.get('/api/audit', auth, async (req, res) => {
 // ---------- لوحة المتابعة ----------
 app.get('/api/dashboard', auth, async (req, res) => {
   try {
+    if (dashMemo.data && Date.now() - dashMemo.at < MEMO_TTL_MS) return res.json(dashMemo.data);
     // تحديث 109: كل جدول يُجلب مرة واحدة بالتوازي ويُعاد استخدامه في كل
     // حسابات اللوحة (قبل كده كانت الجداول تُجلب مرتين ورا بعض فاللوحة تقيلة)
     const [rawContracts, unitsList, tenantsList, payments, propertiesList, expensesList] = await Promise.all([
@@ -2261,7 +2277,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
     const activeContracts = rawContracts.filter((c) => effContractStatus(c, todayIso) === 'active');
     const contractsTotal = calc.round2(activeContracts
       .reduce((s, c) => s + Number(c.rent_amount || 0), 0));
-    res.json({
+    const dashPayload = {
       collected_today: calc.round2(collectedToday),
       collected_today_by_method: collectedTodayByMethod,
       collected_this_month: collectedThisMonth,
@@ -2295,7 +2311,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
       owners_count: ownersCount,
       office_balance: calc.round2(
         payments.filter((p) => calc.isOfficePayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0)
-        - expensesList.filter((e) => e.property_id == null).reduce((s, e) => s + Number(e.amount || 0), 0)),
+        - expensesList.filter((e) => e.property_id == null && e.category !== INSURANCE_REFUND_CATEGORY && e.category !== DEPOSIT_REFUND_CATEGORY).reduce((s, e) => s + Number(e.amount || 0), 0)),
       properties_count: propertiesList.length,
       units_count: unitsCount,
       counts: {
@@ -2304,7 +2320,9 @@ app.get('/api/dashboard', auth, async (req, res) => {
         tenants: tenantsCount,
         active_contracts: contracts.filter((c) => c.status === 'active').length,
       },
-    });
+    };
+    dashMemo = { at: Date.now(), data: dashPayload };
+    res.json(dashPayload);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
