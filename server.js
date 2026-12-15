@@ -280,6 +280,23 @@ async function enrichedContracts(prefetched) {
   });
 }
 
+// عدّاد تذكيرات واتساب (تحديث 114 — بطلب عبده): يتصفّر تلقائياً أول ما
+// متأخرات المستأجر كلها تتسدد، فالتذكير الجاي على قسط جديد يبدأ من رقم 1
+async function resetReminderIfCleared(tenantId) {
+  try {
+    if (!tenantId) return;
+    const tenant = await db.get('tenants', tenantId);
+    if (!tenant || !(Number(tenant.reminder_count) > 0)) return;
+    const [contracts, payments] = await Promise.all([db.list('contracts'), db.list('payments')]);
+    const mine = contracts.filter((c) => Number(c.tenant_id) === Number(tenantId));
+    let arrears = 0;
+    for (const c of mine) {
+      arrears += calc.contractSummary(c, payments.filter((p) => Number(p.contract_id) === Number(c.id))).arrears;
+    }
+    if (arrears <= 0) await db.update('tenants', tenantId, { reminder_count: 0, last_reminder_at: null });
+  } catch (_) { /* تصفير العدّاد لا يعطّل تسجيل الدفعة أبداً */ }
+}
+
 // ---------- سجل الحركات (تدقيق) ----------
 // كتابة السجل لا تعطّل العملية الأساسية أبداً: أي خطأ فيها يُبتلع بصمت.
 // إعداد البلد: يضبط وسم العملة في النصوص والمنطقة الزمنية لحساب «اليوم»
@@ -492,6 +509,10 @@ for (const table of Object.keys(db.TABLES)) {
       const row = await db.update(table, req.params.id, bodyToSave);
       if (!row) return res.status(404).json({ error: 'غير موجود' });
       await audit(req, table, row.id, 'update', row);
+      if (table === 'payments' && row.contract_id && (row.purpose || 'إيجار') === 'إيجار') {
+        const cForReset = await db.get('contracts', row.contract_id);
+        if (cForReset) await resetReminderIfCleared(cForReset.tenant_id);
+      }
       await takeSnapshot('auto');
       res.json(row);
     } catch (e) { res.status(400).json({ error: e.message }); }
@@ -520,6 +541,20 @@ app.get('/api/contracts-full', auth, async (req, res) => {
     const data = await enrichedContracts();
     contractsMemo = { at: Date.now(), data };
     res.json(data);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// تسجيل إرسال تذكير واتساب (تحديث 114): العميل يناديه عند فتح واتساب أو
+// نسخ الرسالة، فيزيد عدّاد المستأجر واحداً ويُختم تاريخ آخر تذكير
+app.post('/api/tenants/:id/reminder', auth, async (req, res) => {
+  try {
+    const tenant = await db.get('tenants', req.params.id);
+    if (!tenant) return res.status(404).json({ error: 'المستأجر غير موجود' });
+    const row = await db.update('tenants', tenant.id, {
+      reminder_count: (Number(tenant.reminder_count) || 0) + 1,
+      last_reminder_at: new Date().toISOString(),
+    });
+    res.json({ reminder_count: Number(row.reminder_count) || 0, last_reminder_at: row.last_reminder_at });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -627,6 +662,7 @@ app.post('/api/payments', auth, async (req, res) => {
       created_by: actorOf(req),
     });
     await audit(req, 'payments', payment.id, 'create', payment);
+    if (purpose === 'إيجار' && contract) await resetReminderIfCleared(contract.tenant_id);
     await takeSnapshot('auto');
     res.status(201).json(payment);
   } catch (e) { res.status(400).json({ error: e.message }); }
@@ -661,6 +697,7 @@ app.post('/api/payments/:id/convert-to-rent', auth, async (req, res) => {
       installment_no: null,
     });
     await audit(req, 'payments', row.id, 'update', row);
+    await resetReminderIfCleared(contract.tenant_id);
     await takeSnapshot('auto');
     res.json(row);
   } catch (e) { res.status(400).json({ error: e.message }); }
