@@ -7,7 +7,7 @@ const path = require('path');
 const TABLES = {
   properties: ['name', 'address', 'owner_name', 'notes'],
   units: ['property_id', 'name', 'type', 'floor', 'default_rent', 'status', 'notes'],
-  tenants: ['name', 'phone', 'id_number', 'email', 'notes', 'contract_no'],
+  tenants: ['name', 'phone', 'id_number', 'email', 'notes', 'contract_no', 'reminder_count', 'last_reminder_at'],
   contracts: ['unit_id', 'tenant_id', 'start_date', 'end_date', 'rent_amount', 'cycle', 'installments_count', 'deposit', 'status', 'notes', 'calendar', 'opening_paid', 'increase_new_annual', 'increase_eff_date'],
   payments: ['contract_id', 'amount', 'payment_date', 'method', 'method_date', 'purpose', 'notes', 'period_from', 'period_to', 'created_by', 'edited_at', 'edit_count', 'deleted_at', 'installment_no', 'payer_name', 'property_id', 'unit_id', 'refunded_amount', 'remaining_due_date'],
   expenses: ['property_id', 'unit_id', 'category', 'amount', 'expense_date', 'description', 'payee', 'payment_method', 'created_by'],
@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS tenants (
   id SERIAL PRIMARY KEY, name TEXT NOT NULL, phone TEXT DEFAULT '', id_number TEXT DEFAULT '',
   email TEXT DEFAULT '', notes TEXT DEFAULT '', contract_no TEXT DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS contract_no TEXT DEFAULT '';
+-- عدّاد تذكيرات واتساب لكل مستأجر (تحديث 114 — بطلب عبده: «عايز التذكير
+-- مرقم بحيث أعرف أرسلت له كام مرة») — يتصفّر عند سداد المتأخرات
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS reminder_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS last_reminder_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS contracts (
   id SERIAL PRIMARY KEY, unit_id INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,
   tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
