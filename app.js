@@ -754,18 +754,38 @@ function preDueMessageHi({ company, amount, unitName, dueDate }) {
 // اختيار القالب حسب الوضع: slots.mode = 'predue' قبل الاستحقاق،
 // وغير ذلك رسالة المتأخرات الحالية. الوضع يُحسم من تاريخ الاستحقاق.
 function reminderMessageFor(lang, slots) {
+  let msg;
   if (slots && slots.mode === 'predue') {
-    if (lang === 'en') return preDueMessageEn(slots);
-    if (lang === 'ur') return preDueMessageUr(slots);
-    if (lang === 'bn') return preDueMessageBn(slots);
-    if (lang === 'hi') return preDueMessageHi(slots);
-    return preDueMessage(slots);
+    if (lang === 'en') msg = preDueMessageEn(slots);
+    else if (lang === 'ur') msg = preDueMessageUr(slots);
+    else if (lang === 'bn') msg = preDueMessageBn(slots);
+    else if (lang === 'hi') msg = preDueMessageHi(slots);
+    else msg = preDueMessage(slots);
+  } else if (lang === 'en') msg = reminderMessageEn(slots);
+  else if (lang === 'ur') msg = reminderMessageUr(slots);
+  else if (lang === 'bn') msg = reminderMessageBn(slots);
+  else if (lang === 'hi') msg = reminderMessageHi(slots);
+  else msg = reminderMessage(slots);
+  // ترقيم التذكير (تحديث 114 — بطلب عبده): الرقم في أول الرسالة بلغة
+  // الرسالة نفسها، ويتصفّر العدّاد عند سداد المتأخرات
+  const n = slots && Number(slots.reminderNo);
+  if (n >= 1) {
+    const head = lang === 'en' ? `Reminder No. (${n})`
+      : lang === 'ur' ? `یاد دہانی نمبر (${n})`
+      : lang === 'bn' ? `অনুস্মারক নং (${n})`
+      : lang === 'hi' ? `अनुस्मारक संख्या (${n})`
+      : `تذكير رقم (${n})`;
+    msg = `${head}\n${msg}`;
   }
-  if (lang === 'en') return reminderMessageEn(slots);
-  if (lang === 'ur') return reminderMessageUr(slots);
-  if (lang === 'bn') return reminderMessageBn(slots);
-  if (lang === 'hi') return reminderMessageHi(slots);
-  return reminderMessage(slots);
+  return msg;
+}
+// شارة عدّاد التذكيرات جنب الزرار (تحديث 114): كم مرة أُرسل وآخر مرة متى
+function reminderCountBadge(tenantId) {
+  const t = CACHE.tenants.find((x) => x.id === Number(tenantId));
+  const n = t ? Number(t.reminder_count) || 0 : 0;
+  if (!n) return '';
+  const last = t.last_reminder_at ? String(t.last_reminder_at).slice(0, 10) : '';
+  return ` <span class="muted" style="font-size:12px">أُرسل ${n} ${n === 1 ? 'مرة' : 'مرات'}${last ? ` — آخرها ${last}` : ''}</span>`;
 }
 function reminderLink(phone, message) {
   return `https://wa.me/${normalizePhone(phone)}?text=${encodeURIComponent(message)}`;
@@ -775,7 +795,7 @@ function reminderBtn(tenantId, arrears) {
   if (!t || !t.phone) {
     return `<button class="btn small" disabled title="لا يوجد رقم جوال مسجل لهذا المستأجر — أضف الرقم من ملف المستأجر أولاً">💬 تذكير واتساب</button> <span class="muted" style="font-size:12px">لا يوجد جوال مسجل</span>`;
   }
-  return `<button class="btn small" onclick="paymentReminder(${tenantId}, ${Number(arrears || 0)})">💬 تذكير واتساب</button>`;
+  return `<button class="btn small" onclick="paymentReminder(${tenantId}, ${Number(arrears || 0)})">💬 تذكير واتساب</button>${reminderCountBadge(tenantId)}`;
 }
 function paymentReminder(tenantId, arrears) {
   const t = CACHE.tenants.find((x) => x.id === Number(tenantId));
@@ -832,12 +852,15 @@ function upcomingReminderBtn(tenantId, contractId) {
   if (!t || !t.phone) {
     return `<button class="btn small" disabled title="لا يوجد رقم جوال مسجل لهذا المستأجر — أضف الرقم من ملف المستأجر أولاً">💬 تذكير واتساب</button> <span class="muted" style="font-size:12px">لا يوجد جوال مسجل</span>`;
   }
-  return `<button class="btn small" onclick="upcomingReminder(${tenantId}, ${contractId})">💬 تذكير واتساب</button>`;
+  return `<button class="btn small" onclick="upcomingReminder(${tenantId}, ${contractId})">💬 تذكير واتساب</button>${reminderCountBadge(tenantId)}`;
 }
 function openReminderModal(t, slots) {
+  // رقم هذا التذكير = العدّاد المحفوظ + 1 (تحديث 114) — يُحسب قبل بناء
+  // الرسالة ليظهر الرقم فيها، ويُحفظ العدّاد عند فتح واتساب أو النسخ
+  slots.reminderNo = (Number(t.reminder_count) || 0) + 1;
   let currentMsg = reminderMessageFor('ar', slots);
   openModal('تذكير بالدفع عبر واتساب', `
-    <p class="muted">راجع الرسالة ثم افتح واتساب لإرسالها إلى ${esc(t.name)} (${esc(t.phone)}):</p>
+    <p class="muted">ده التذكير رقم (${slots.reminderNo}) لـ${esc(t.name)} (${esc(t.phone)}) — راجع الرسالة ثم افتح واتساب لإرسالها:</p>
     <label>لغة الرسالة<select id="reminderLang">
       <option value="ar" selected>العربية</option>
       <option value="en">English</option>
@@ -860,7 +883,22 @@ function openReminderModal(t, slots) {
     box.style.textAlign = (lang === 'en' || lang === 'bn' || lang === 'hi') ? 'left' : '';
     $('#reminderWa').href = reminderLink(t.phone, currentMsg);
   });
+  // حفظ العدّاد مرة واحدة لكل فتح للنافذة: عند فتح واتساب أو نسخ الرسالة
+  let reminderCounted = false;
+  const countReminderOnce = async () => {
+    if (reminderCounted) return;
+    reminderCounted = true;
+    try {
+      const r = await api(`/api/tenants/${t.id}/reminder`, { method: 'POST', body: JSON.stringify({}) });
+      t.reminder_count = r.reminder_count;
+      t.last_reminder_at = r.last_reminder_at;
+      const cached = CACHE.tenants.find((x) => x.id === t.id);
+      if (cached) { cached.reminder_count = r.reminder_count; cached.last_reminder_at = r.last_reminder_at; }
+    } catch (_) { /* فشل حفظ العدّاد لا يمنع الإرسال */ }
+  };
+  $('#reminderWa').addEventListener('click', countReminderOnce);
   $('#copyReminder').addEventListener('click', async () => {
+    countReminderOnce();
     const out = $('#copyMsg');
     try {
       await navigator.clipboard.writeText(currentMsg);
