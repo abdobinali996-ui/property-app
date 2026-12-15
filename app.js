@@ -2611,7 +2611,23 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
         if (calEl.value === 'hijri') gregToHijriFill();
         return;
       }
-      const def = defaultPeriodClient(c, dateEl.value);
+      // قسط مختار صراحةً: الفترة فترة ذلك القسط دائماً (تحديث 113 — بلاغ
+      // عبده: اختار القسط الثالث فطلع السند بفترة أول دفعة) — أي إعادة
+      // حساب بعد الاختيار (تغيير التاريخ أو العقد أو الغرض) كانت ترجع
+      // لفترة تاريخ الدفع وتمسح فترة القسط المختار
+      const instSel = document.getElementById('payInstallment');
+      const instNo = instSel && form.elements.purpose && form.elements.purpose.value === 'إيجار'
+        ? Number(instSel.value) : 0;
+      let def = null;
+      if (c && c.start_date && instNo >= 1) {
+        const step = CYCLE_MONTHS_F[c.cycle] || 1;
+        const from = stepMonthsStr(c, c.start_date, (instNo - 1) * step);
+        let to = addDaysStr(stepMonthsStr(c, c.start_date, instNo * step), -1);
+        if (c.end_date && to > c.end_date) to = c.end_date;
+        def = { period_from: from, period_to: to };
+      } else {
+        def = defaultPeriodClient(c, dateEl.value);
+      }
       if (!def) return;
       toTouched = false;
       fromEl.value = def.period_from;
