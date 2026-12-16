@@ -2454,7 +2454,7 @@ async function showEjarOwnerDetails() {
       <td>${esc(c.tenant_name || p.payer_name || '')}</td>
       <td>${esc([c.property_name, c.unit_name].filter(Boolean).join(' — '))}</td>
       <td>${esc(String(p.payment_date || '').slice(0, 10))}</td>
-      <td>${esc(p.purpose || 'إيجار')}</td>
+      <td>${esc(p.purpose_label ? `${p.purpose_label} (${p.purpose || 'أخرى'})` : (p.purpose || 'إيجار'))}</td>
       <td class="money"><strong>${money(p.amount)}</strong></td>
     </tr>`;
   }).join('');
@@ -2601,12 +2601,13 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
   const c0 = pool.find((c) => c.id === sel);
   // وضع السند (تحديث 59): «بعقد» افتراضياً، أو «بدون عقد — تصفية إيجار»
   // لاستلام مبلغ تصفية لا عقد له؛ وإن لم توجد عقود سارية فالوضع الثاني هو المتاح
-  let payMode = editPayment && !editPayment.contract_id ? 'nocontract' : 'contract';
+  let payMode = editPayment && editPayment.purpose_label ? 'open' : (editPayment && !editPayment.contract_id ? 'nocontract' : 'contract');
   if (!editPayment && !active.length) payMode = 'nocontract';
   formModal(editPayment ? `تعديل سند قبض رقم ${String(editPayment.receipt_no || '').padStart(4, '0')}` : 'إضافة سند قبض', `
     <div class="chips" style="margin-bottom:10px">
       <button type="button" class="chip pay-mode" data-mode="contract">بعقد</button>
       <button type="button" class="chip pay-mode" data-mode="nocontract">بدون عقد — تصفية إيجار</button>
+      <button type="button" class="chip pay-mode" data-mode="open">سند مفتوح — اكتب البيان بنفسك</button>
     </div>
     <div id="payContractBox">
     <label>بحث العقار<input id="payPropSearch" type="text" placeholder="اكتب اسم العقار للتصفية…"></label>
@@ -2627,6 +2628,14 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       <label>العقار (اختياري)<select name="nc_property_id" id="payNcProp"><option value="">— بدون عقار (لا يظهر في كشف مالك) —</option>${CACHE.properties.map((pr) => `<option value="${pr.id}" ${editPayment && editPayment.property_id === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></label>
       <label>الوحدة (اختياري)<select name="nc_unit_id" id="payNcUnit"><option value="">— بدون وحدة —</option></select></label>
       <p class="muted" style="margin:-4px 0 10px">سند تصفية إيجار بلا عقد: يدخل في المحصّل العام، ويظهر في كشف مالك العقار المختار، ولا يؤثر على أقساط أو متأخرات أي عقد. الوحدة المختارة تظهر في السند.</p>
+    </div>
+    <div id="payOpenBox" class="hidden">
+      <label>البيان (اكتب أي حاجة) *<input name="purpose_label" id="payOpenLabel" value="${editPayment ? esc(editPayment.purpose_label || '') : ''}" placeholder="مثال: مقابل صيانة المصعد / دفعة من حساب الإيجار"></label>
+      <label>يُحسب في الحسابات كـ<select name="open_purpose" id="payOpenPurpose">${['إيجار', 'خدمات', 'مياه', 'كهرباء', 'أخرى'].map((x) => `<option ${editPayment && (editPayment.purpose || '') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>العقد (اختياري — لو اخترته هيسمع على أقساطه ومتأخراته لو تصنيفه إيجار)<select name="open_contract_id" id="payOpenContract"><option value="">— بدون عقد —</option>${pool.map((cc) => `<option value="${cc.id}" ${editPayment && editPayment.contract_id === cc.id ? 'selected' : ''}>${esc(cc.tenant_name)} — ${esc(cc.unit_name)} — ${esc(cc.property_name)}</option>`).join('')}</select></label>
+      <label>اسم الدافع (لو بدون عقد) *<input name="open_payer_name" id="payOpenPayer" value="${editPayment ? esc(editPayment.payer_name || '') : ''}" placeholder="اسم من سلّم المبلغ"></label>
+      <label>العقار (اختياري — لو بدون عقد، عشان يظهر في كشف مالكه)<select name="open_property_id" id="payOpenProp"><option value="">— بدون عقار —</option>${CACHE.properties.map((pr) => `<option value="${pr.id}" ${editPayment && editPayment.property_id === pr.id ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></label>
+      <p class="muted" style="margin:-4px 0 10px">سند مفتوح: البيان اللي تكتبه يظهر في خانة «مقابل» في السند، والمبلغ يتسمع في المحصّل وحسب تصنيفه — إيجار على عقد ينقص المتأخرات، وخدمات مال مكتب لا تظهر في كشف المالك.</p>
     </div>
     <label>المبلغ (${CUR.label}) *<input name="amount" id="payAmount" type="number" step="0.01" min="0.01" required value="${editPayment ? editPayment.amount : ''}"></label>
     <label>تاريخ الدفع<input name="payment_date" type="date" value="${editPayment ? String(editPayment.payment_date).slice(0, 10) : todayStr()}"></label>
@@ -2654,7 +2663,29 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     <p class="muted" style="margin:0">تنبيه: دفعات الإيجار فقط تُحتسب في الأقساط والمتأخرات؛ وباقي الأغراض تحصيلات لا تُنقص متأخرات الإيجار، ودفعات «خدمات» لا تظهر في كشف حساب المالك. فترة سند «خدمات» هي فترة العقد كاملة — من بدايته إلى نهايته.</p>
     <label>ملاحظات<input name="notes" value="${esc(editPayment ? (editPayment.notes || '') : '')}"></label>`,
     async (data) => {
-      if (payMode === 'nocontract') {
+      if (payMode === 'open') {
+        // سند مفتوح (تحديث 118 — بطلب عبده): بيان حر + تصنيف حسابي،
+        // بعقد اختياري أو بدون عقد
+        const label = String(data.purpose_label || '').trim();
+        if (!label) throw new Error('اكتب بيان السند المفتوح أولاً');
+        data.purpose_label = label;
+        data.purpose = data.open_purpose || 'أخرى';
+        data.contract_id = data.open_contract_id ? Number(data.open_contract_id) : null;
+        data.installment_no = null;
+        if (data.contract_id) {
+          delete data.payer_name;
+          data.property_id = null;
+          data.unit_id = null;
+        } else {
+          const payer = String(data.open_payer_name || '').trim();
+          if (!payer) throw new Error('اكتب اسم الدافع — أو اختر عقداً');
+          data.payer_name = payer;
+          data.property_id = data.open_property_id ? Number(data.open_property_id) : null;
+          data.unit_id = null;
+        }
+        if (!data.period_from) data.period_from = null;
+        if (!data.period_to) data.period_to = null;
+      } else if (payMode === 'nocontract') {
         // سند تصفية بلا عقد (تحديث 59): اسم الدافع إلزامي، والغرض ثابت،
         // والعقار اختياري من القائمة المنفصلة، والفترة اختيارية كما هي
         const payer = String(data.payer_name || '').trim();
@@ -2674,6 +2705,11 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       }
       delete data.nc_property_id;
       delete data.nc_unit_id;
+      delete data.open_purpose;
+      delete data.open_contract_id;
+      delete data.open_payer_name;
+      delete data.open_property_id;
+      if (payMode !== 'open') data.purpose_label = '';
       // فترة السداد: في وضع الهجري تُحوَّل المدخلات إلى ميلادي ISO (صيغة التخزين القياسية)
       if (data.period_cal === 'hijri') {
         const f = hijriToIso(data.pf_h_y, data.pf_h_m, data.pf_h_d);
@@ -2712,11 +2748,14 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
     const purposeWrap = document.getElementById('purposeWrap');
     const applyPayMode = () => {
       const nc = payMode === 'nocontract';
-      if (contractBox) contractBox.classList.toggle('hidden', nc);
+      const open = payMode === 'open';
+      if (contractBox) contractBox.classList.toggle('hidden', nc || open);
       if (ncBox) ncBox.classList.toggle('hidden', !nc);
-      if (purposeWrap) purposeWrap.classList.toggle('hidden', nc);
+      const openBox = document.getElementById('payOpenBox');
+      if (openBox) openBox.classList.toggle('hidden', !open);
+      if (purposeWrap) purposeWrap.classList.toggle('hidden', nc || open);
       const remDue = document.getElementById('remDueWrap');
-      if (remDue) remDue.classList.toggle('hidden', nc || (form.elements.purpose && form.elements.purpose.value !== 'إيجار'));
+      if (remDue) remDue.classList.toggle('hidden', nc || open || (form.elements.purpose && form.elements.purpose.value !== 'إيجار'));
       const svc = document.getElementById('svcPeriod');
       if (svc && nc) svc.classList.add('hidden');
       form.querySelectorAll('.pay-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === payMode));
@@ -2775,7 +2814,7 @@ async function paymentForm(contractId, presetAmount, editPayment = null) {
       if (t) toEl.value = t;
     };
     const applyDefaultPeriod = () => {
-      if (payMode === 'nocontract') return; // فترة التصفية يدوية اختيارية — بلا تعبئة من عقد
+      if (payMode === 'nocontract' || payMode === 'open') return; // فترة التصفية/السند المفتوح يدوية اختيارية
       const c = pool.find((x) => x.id === Number(contractEl.value));
       // الخدمات مربوطة بفترة العقد كاملة (تحديث 89 — بطلب عبده: «تتربط
       // بتاريخ العقد ونهايته»): من تاريخ بداية العقد إلى تاريخ نهايته
@@ -3015,7 +3054,7 @@ async function showReceipt(paymentId, justCreated = false) {
       ${issuedAtLine(p.created_at, p.payment_date)}
       ${p.edit_count ? `<div class="doc-stamp">نسخة معدّلة${p.edited_at ? ` — آخر تعديل: ${esc(String(p.edited_at).slice(0, 10))}` : ''}</div>` : ''}
       ${p.deleted_at ? `<div class="doc-stamp deleted">سند محذوف — للاطلاع فقط</div>` : ''}
-      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز' : 'تصفية إيجار'}</div>` : ''}
+      ${!r.contract ? `<div class="doc-stamp">${(p.purpose || '') === 'عربون' ? 'عربون حجز' : (p.purpose_label ? 'سند مفتوح' : 'تصفية إيجار')}</div>` : ''}
       ${(p.purpose || '') === 'تأمين' && Number(p.refunded_amount || 0) > 0 ? `<div class="doc-stamp">${Number(p.refunded_amount) >= Number(p.amount) ? 'تم ردّ التأمين للمستأجر بالكامل' : `رُدّ من التأمين ${money(p.refunded_amount)} — المتبقي محتجَز ${money(Number(p.amount) - Number(p.refunded_amount))}`}</div>` : ''}
       <table>
         <tr><td>استلمنا من السيد/ة</td><td><strong>${esc(r.tenant ? r.tenant.name : '')}</strong></td></tr>
@@ -3027,7 +3066,7 @@ async function showReceipt(paymentId, justCreated = false) {
         ${isRent && r.tenant && r.tenant.contract_no ? `<tr><td>رقم العقد</td><td><strong>${esc(r.tenant.contract_no)}</strong></td></tr>` : ''}
         <tr><td>المبلغ المستلم</td><td><strong>${money(p.amount)}</strong></td></tr>
         <tr><td>طريقة الدفع</td><td>${esc(p.method)}${p.method_date ? ` — تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}` : ''}</td></tr>
-        <tr><td>مقابل</td><td>${esc(p.purpose || 'إيجار')}</td></tr>
+        <tr><td>مقابل</td><td>${esc(p.purpose_label ? `${p.purpose_label} (${p.purpose || 'أخرى'})` : (p.purpose || 'إيجار'))}</td></tr>
         ${r.issued_by ? `<tr><td>أصدره</td><td>${esc(r.issued_by)}</td></tr>` : ''}
         ${p.notes ? `<tr><td>ملاحظات</td><td>${esc(p.notes)}</td></tr>` : ''}
         ${isRent ? `<tr><td>باقي إيجار مستحق (متأخرات)</td><td class="due-red">${money(s.arrears)}${arrearsDates}</td></tr>` : ''}
