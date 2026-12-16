@@ -2121,6 +2121,22 @@ app.get('/api/dashboard', auth, async (req, res) => {
       row.count += 1;
     }
     collectedThisYearByMonth.sort((a, b) => b.month.localeCompare(a.month));
+    // «المحصّل خلال الأعوام السابقة» (تحديث 115 — بطلب عبده: «لما نقفل
+    // السنة اعمل المحصل خلال الأعوام السابقة»): كل ما حُصّل قبل السنة
+    // الحالية بنفس منطق المحصّل، مع تفصيل كل سنة على حدة
+    const collectedPreviousYearsByYear = Object.values(payments
+      .filter((p) => !calc.isHeldPayment(p) && !isEjarOwner(p) && calc.paymentEffDate(p).slice(0, 4) < yearPrefix)
+      .reduce((m, p) => {
+        const y = calc.paymentEffDate(p).slice(0, 4);
+        m[y] = m[y] || { year: y, total: 0, count: 0 };
+        m[y].total = calc.round2(m[y].total + Number(p.amount || 0));
+        m[y].count += 1;
+        return m;
+      }, {}))
+      .sort((a, b) => b.year.localeCompare(a.year));
+    const collectedPreviousYears = calc.round2(
+      collectedPreviousYearsByYear.reduce((s, r) => s + r.total, 0),
+    );
     const arrearsList = contracts
       .filter((c) => c.arrears > 0)
       .sort((a, b) => b.arrears - a.arrears)
@@ -2334,8 +2350,16 @@ app.get('/api/dashboard', auth, async (req, res) => {
       insurance_this_month: insuranceThisMonth,
       collected_by_method: collectedByMethod,
       collected_this_year: calc.round2(collectedThisYear),
+      collected_previous_years: collectedPreviousYears,
+      collected_previous_years_by_year: collectedPreviousYearsByYear,
       collected_year_by_method: collectedYearByMethod,
       due_this_month: dueThisMonth,
+      // «المستحق خلال الشهر» (تحديث 115 — بطلب عبده): إجمالي الأقساط التي
+      // يقع استحقاقها داخل الشهر الحالي نفسه، والمتبقي منها بعد مدفوعات
+      // إيجار الشهر — مختلف عن «المستحق هذا الشهر» (المتبقي فعلياً الآن)
+      due_during_month_total: calc.round2(duesList.reduce((s, r) => s + (Number(r.due_this_month) || 0), 0)),
+      due_during_month_remaining: calc.round2(duesList.reduce((s, r) => s + (Number(r.due_remaining) || 0), 0)),
+      due_during_month_count: duesList.filter((r) => Number(r.due_this_month) > 0).length,
       total_remaining: calc.round2(totalRemaining),
       dues_list: duesList,
       total_arrears: arrearsList.reduce((s, r) => s + r.arrears, 0),
@@ -2392,6 +2416,298 @@ app.get('/api/backup', auth, adminOnly, async (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="property-backup.json"');
     res.json(await buildBackupPayload());
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ---------- استيراد إكسل لتفعيل عميل جديد (تحديث 115 — بطلب عبده) ----------
+// صف واحد = عقد واحد: العقار والوحدة والمستأجر يُنشأون إن لم يوجدوا
+// (مطابقة بالاسم) ويُعاد استخدام الموجود، والعقد المكرر (نفس الوحدة
+// والمستأجر وتاريخ البداية) يُتخطى. المعاينة أولاً بلا حفظ، ثم الاستيراد
+// للصفوف السليمة فقط مع تقرير بالمُتخطى وأسبابه.
+const IMPORT_COLUMNS = [
+  ['property_name', 'اسم العقار *', 22],
+  ['owner_name', 'اسم المالك', 20],
+  ['property_address', 'عنوان العقار', 22],
+  ['unit_name', 'اسم الوحدة *', 16],
+  ['unit_type', 'نوع الوحدة', 14],
+  ['floor', 'الدور', 10],
+  ['tenant_name', 'اسم المستأجر *', 22],
+  ['tenant_phone', 'جوال المستأجر', 16],
+  ['tenant_id_number', 'رقم الهوية', 16],
+  ['start_date', 'تاريخ بداية العقد *', 18],
+  ['end_date', 'تاريخ نهاية العقد', 18],
+  ['rent_amount', 'إجمالي إيجار العقد *', 18],
+  ['cycle', 'دورة الدفع', 14],
+  ['installments_count', 'عدد الأقساط', 12],
+  ['deposit', 'التأمين', 12],
+  ['opening_paid', 'المحصل قبل البرنامج', 18],
+  ['calendar', 'تقويم العقد', 14],
+  ['notes', 'ملاحظات', 24],
+];
+const IMPORT_CYCLES = {
+  'شهري': 'monthly', 'شهر': 'monthly', 'monthly': 'monthly',
+  'ربع سنوي': 'quarterly', 'ربع': 'quarterly', 'quarterly': 'quarterly',
+  'نصف سنوي': 'semiannual', 'نص سنوي': 'semiannual', 'semiannual': 'semiannual',
+  'سنوي': 'annual', 'سنة': 'annual', 'annual': 'annual',
+};
+function importCellText(v) {
+  if (v == null) return '';
+  if (v instanceof Date) return calc.fmtDate(v);
+  if (typeof v === 'object') return String(v.text || v.result || '').trim();
+  return String(v).trim();
+}
+function importCellNumber(v) {
+  if (typeof v === 'number') return v;
+  const s = importCellText(v)
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[,٬\s]/g, '');
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+// تاريخ من خلية إكسل: كائن Date، أو نص بصيغة سنة/شهر/يوم أو يوم/شهر/سنة.
+// السنة أقل من 1700 تُعامل هجرية وتُحوَّل لميلادية (التخزين القياسي ميلادي)
+function importCellDate(v) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    return { iso: calc.fmtDate(v), hijri: false };
+  }
+  const s = importCellText(v)
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[هـم]/g, '').trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,4})[\/\-.](\d{1,2})[\/\-.](\d{1,4})$/);
+  if (!m) return { error: `تاريخ غير مفهوم: «${s}» — اكتبه بصيغة سنة/شهر/يوم` };
+  let y; let mo; let d;
+  if (Number(m[1]) > 31) { y = Number(m[1]); mo = Number(m[2]); d = Number(m[3]); }
+  else { d = Number(m[1]); mo = Number(m[2]); y = Number(m[3]); }
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return { error: `تاريخ غير صالح: «${s}»` };
+  if (y < 1700) {
+    const g = calc.hijriToGregorian(y, mo, d);
+    if (!g) return { error: `تاريخ هجري غير موجود: «${s}»` };
+    return { iso: calc.fmtDate(g), hijri: true };
+  }
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) {
+    return { error: `تاريخ غير صالح: «${s}»` };
+  }
+  return { iso: calc.fmtDate(dt), hijri: false };
+}
+
+async function parseImportWorkbook(buffer) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const ws = wb.getWorksheet('العقود') || wb.worksheets[0];
+  if (!ws) throw new Error('الملف لا يحتوي على ورقة بيانات');
+  const headerRow = ws.getRow(1);
+  const colByKey = {};
+  headerRow.eachCell((cell, col) => {
+    const label = importCellText(cell.value).replace(/\*/g, '').trim();
+    const found = IMPORT_COLUMNS.find(([, l]) => l.replace(/\*/g, '').trim() === label);
+    if (found) colByKey[found[0]] = col;
+  });
+  const missing = ['property_name', 'unit_name', 'tenant_name', 'start_date', 'rent_amount']
+    .filter((k) => !colByKey[k]);
+  if (missing.length) {
+    throw new Error('أعمدة إلزامية ناقصة في الملف — نزّل القالب من البرنامج واملأه كما هو دون تغيير أسماء الأعمدة');
+  }
+  const rows = [];
+  ws.eachRow((row, rowNo) => {
+    if (rowNo === 1) return;
+    const get = (k) => (colByKey[k] ? row.getCell(colByKey[k]).value : null);
+    const raw = {};
+    for (const [k] of IMPORT_COLUMNS) raw[k] = get(k);
+    if (IMPORT_COLUMNS.every(([k]) => !importCellText(raw[k]))) return; // صف فارغ
+    const errors = [];
+    const propertyName = importCellText(raw.property_name);
+    const unitName = importCellText(raw.unit_name);
+    const tenantName = importCellText(raw.tenant_name);
+    if (!propertyName) errors.push('اسم العقار فارغ');
+    if (!unitName) errors.push('اسم الوحدة فارغ');
+    if (!tenantName) errors.push('اسم المستأجر فارغ');
+    const calendarRaw = importCellText(raw.calendar);
+    const calendar = /هجري|hijri/i.test(calendarRaw) ? 'hijri' : 'gregorian';
+    const start = importCellDate(raw.start_date);
+    if (!start) errors.push('تاريخ بداية العقد فارغ');
+    else if (start.error) errors.push(`بداية العقد: ${start.error}`);
+    const end = importCellDate(raw.end_date);
+    if (end && end.error) errors.push(`نهاية العقد: ${end.error}`);
+    if (start && start.iso && end && end.iso && end.iso < start.iso) {
+      errors.push('تاريخ نهاية العقد قبل بدايته');
+    }
+    const rent = importCellNumber(raw.rent_amount);
+    if (rent == null || Number.isNaN(rent) || rent <= 0) errors.push('إجمالي إيجار العقد يجب أن يكون رقماً أكبر من صفر');
+    const cycleRaw = importCellText(raw.cycle) || 'شهري';
+    const cycle = IMPORT_CYCLES[cycleRaw.toLowerCase()] || IMPORT_CYCLES[cycleRaw];
+    if (!cycle) errors.push(`دورة دفع غير معروفة: «${cycleRaw}» — اكتب: شهري / ربع سنوي / نصف سنوي / سنوي`);
+    let installments = importCellNumber(raw.installments_count);
+    if (installments != null && (Number.isNaN(installments) || installments < 1)) {
+      errors.push('عدد الأقساط يجب أن يكون رقماً صحيحاً أكبر من صفر أو يُترك فارغاً');
+      installments = null;
+    }
+    const deposit = importCellNumber(raw.deposit);
+    if (deposit != null && (Number.isNaN(deposit) || deposit < 0)) errors.push('التأمين يجب أن يكون رقماً أو يُترك فارغاً');
+    const opening = importCellNumber(raw.opening_paid);
+    if (opening != null && (Number.isNaN(opening) || opening < 0)) errors.push('المحصل قبل البرنامج يجب أن يكون رقماً أو يُترك فارغاً');
+    rows.push({
+      row_no: rowNo,
+      errors,
+      property_name: propertyName,
+      owner_name: importCellText(raw.owner_name),
+      property_address: importCellText(raw.property_address),
+      unit_name: unitName,
+      unit_type: importCellText(raw.unit_type) || 'شقة',
+      floor: importCellText(raw.floor),
+      tenant_name: tenantName,
+      tenant_phone: importCellText(raw.tenant_phone),
+      tenant_id_number: importCellText(raw.tenant_id_number),
+      start_date: start && start.iso ? start.iso : null,
+      end_date: end && end.iso ? end.iso : null,
+      rent_amount: rent,
+      cycle: cycle || 'monthly',
+      installments_count: installments ? Math.floor(installments) : null,
+      deposit: deposit || 0,
+      opening_paid: opening || 0,
+      calendar,
+      notes: importCellText(raw.notes),
+    });
+  });
+  return rows;
+}
+
+app.get('/api/import-template.xlsx', auth, adminOnly, async (req, res) => {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('العقود');
+    ws.views = [{ rightToLeft: true }];
+    ws.columns = IMPORT_COLUMNS.map(([, label, width]) => ({ header: label, width }));
+    const head = ws.getRow(1);
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+    head.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    head.height = 32;
+    ws.addRow(['عمارة النور', 'محمد العتيبي', 'حي الروضة', 'شقة 1', 'شقة', 'الأول',
+      'أحمد السالم', '0551234567', '', '2026/01/01', '2026/12/31', 24000, 'ربع سنوي', 4, 2000, 0, 'ميلادي', 'مثال — احذف هذا الصف']);
+    ws.addRow(['عمارة النور', 'محمد العتيبي', 'حي الروضة', 'شقة 2', 'شقة', 'الأول',
+      'خالد العنزي', '0559876543', '', '1448/04/15', '1449/04/14', 18000, 'نصف سنوي', 2, 0, 9000, 'هجري', 'مثال هجري — احذف هذا الصف']);
+    for (const col of ['H', 'I']) ws.getColumn(col).numFmt = '@';
+    ws.getColumn('L').numFmt = '#,##0.00';
+    ws.getColumn('O').numFmt = '#,##0.00';
+    ws.getColumn('P').numFmt = '#,##0.00';
+    ws.autoFilter = { from: 'A1', to: `R1` };
+    ws.freezePanes = 'A2';
+    const help = wb.addWorksheet('تعليمات');
+    help.views = [{ rightToLeft: true }];
+    help.columns = [{ width: 110 }];
+    [
+      'استيراد العقود من إكسل — تعليمات التعبئة',
+      '',
+      '• كل صف في ورقة «العقود» = عقد واحد. املأ صفاً لكل عقد ثم ارفع الملف من صفحة النسخ الاحتياطي في البرنامج.',
+      '• الأعمدة بعلامة * إلزامية: اسم العقار، اسم الوحدة، اسم المستأجر، تاريخ بداية العقد، إجمالي إيجار العقد.',
+      '• إجمالي إيجار العقد هو مبلغ كامل مدة العقد (وليس قيمة القسط الواحد). مثال: عقد سنة بـ24,000 على 4 أقساط ربع سنوية.',
+      '• العقار والوحدة والمستأجر يُنشأون تلقائياً إن لم يوجدوا، وإن وُجدوا بنفس الاسم يُعاد استخدامهم — كرر اسم العقار كما هو لعقوده.',
+      '• دورة الدفع: شهري / ربع سنوي / نصف سنوي / سنوي. عدد الأقساط اختياري ويُحسب من المدة إن تُرك فارغاً.',
+      '• التواريخ بصيغة سنة/شهر/يوم. للعقود الهجرية اكتب التاريخ الهجري بنفس الصيغة (مثال 1448/04/15) واكتب «هجري» في عمود تقويم العقد.',
+      '• «المحصل قبل البرنامج»: ما دفعه المستأجر قبل بدء استخدام البرنامج من هذا العقد، حتى تظهر المتأخرات صحيحة من أول يوم.',
+      '• رقم الجوال: اكتبه كاملاً بصفره الأول (055...) — العمود مضبوط كنص حتى لا يحذف إكسل الصفر.',
+      '• احذف صفي المثال قبل الرفع، ولا تغيّر أسماء الأعمدة في الصف الأول.',
+      '• قبل الحفظ ستظهر معاينة بالصفوف والأخطاء، ولن يُستورد إلا الصفوف السليمة. العقد المكرر (نفس الوحدة والمستأجر وتاريخ البداية) يُتخطى.',
+    ].forEach((line, i) => {
+      const r = help.addRow([line]);
+      if (i === 0) r.font = { bold: true, size: 14 };
+      r.alignment = { wrapText: true, vertical: 'top' };
+    });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="import-template.xlsx"');
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/import-excel', auth, adminOnly, async (req, res) => {
+  try {
+    const b64 = req.body && req.body.data_base64;
+    if (!b64) return res.status(400).json({ error: 'لم يصل ملف الإكسل' });
+    const rows = await parseImportWorkbook(Buffer.from(String(b64), 'base64'));
+    if (!rows.length) return res.status(400).json({ error: 'لا توجد صفوف بيانات في الملف' });
+    const valid = rows.filter((r) => !r.errors.length);
+    const invalid = rows.filter((r) => r.errors.length);
+    if (req.body.mode !== 'import') {
+      return res.json({
+        preview: true,
+        total: rows.length,
+        valid: valid.map((r) => ({
+          row_no: r.row_no, property_name: r.property_name, unit_name: r.unit_name,
+          tenant_name: r.tenant_name, start_date: r.start_date, end_date: r.end_date,
+          rent_amount: r.rent_amount, cycle: r.cycle, calendar: r.calendar,
+        })),
+        invalid: invalid.map((r) => ({ row_no: r.row_no, tenant_name: r.tenant_name, errors: r.errors })),
+      });
+    }
+    await takeSnapshot('pre-import', { pinned: true });
+    const [properties, units, tenants, contracts] = await Promise.all([
+      db.list('properties'), db.list('units'), db.list('tenants'), db.list('contracts'),
+    ]);
+    const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const propByName = new Map(properties.map((p) => [norm(p.name), p]));
+    const unitByKey = new Map(units.map((u) => [`${u.property_id}|${norm(u.name)}`, u]));
+    const tenantByKey = new Map(tenants.map((t) => [`${norm(t.name)}|${String(t.phone || '').replace(/\D/g, '')}`, t]));
+    const contractKeys = new Set(contracts.map((c) => `${c.unit_id}|${c.tenant_id}|${calc.fmtDate(c.start_date)}`));
+    const created = { properties: 0, units: 0, tenants: 0, contracts: 0 };
+    const skipped = invalid.map((r) => ({ row_no: r.row_no, reason: r.errors.join('؛ ') }));
+    for (const r of valid) {
+      let prop = propByName.get(norm(r.property_name));
+      if (!prop) {
+        prop = await db.insert('properties', { name: r.property_name, owner_name: r.owner_name, address: r.property_address, notes: '' });
+        propByName.set(norm(r.property_name), prop);
+        created.properties++;
+      }
+      const unitKey = `${prop.id}|${norm(r.unit_name)}`;
+      let unit = unitByKey.get(unitKey);
+      if (!unit) {
+        unit = await db.insert('units', {
+          property_id: prop.id, name: r.unit_name, type: r.unit_type, floor: r.floor,
+          default_rent: 0, status: 'مؤجرة', notes: '',
+        });
+        unitByKey.set(unitKey, unit);
+        created.units++;
+      }
+      const tenantKey = `${norm(r.tenant_name)}|${r.tenant_phone.replace(/\D/g, '')}`;
+      let tenant = tenantByKey.get(tenantKey)
+        || tenants.find((t) => norm(t.name) === norm(r.tenant_name) && !r.tenant_phone);
+      if (!tenant) {
+        tenant = await db.insert('tenants', {
+          name: r.tenant_name, phone: r.tenant_phone, id_number: r.tenant_id_number,
+          email: '', notes: '', contract_no: '',
+        });
+        tenants.push(tenant);
+        tenantByKey.set(tenantKey, tenant);
+        created.tenants++;
+      }
+      const cKey = `${unit.id}|${tenant.id}|${r.start_date}`;
+      if (contractKeys.has(cKey)) {
+        skipped.push({ row_no: r.row_no, reason: 'عقد مكرر موجود أصلاً (نفس الوحدة والمستأجر وتاريخ البداية)' });
+        continue;
+      }
+      let endDate = r.end_date;
+      if (!endDate) {
+        const step = calc.CYCLE_MONTHS[r.cycle] || 1;
+        const months = r.installments_count ? r.installments_count * step : 12;
+        endDate = calc.fmtDate(calc.addDays(calc.stepMonths({ calendar: r.calendar }, calc.toDate(r.start_date), months), -1));
+      }
+      await db.insert('contracts', {
+        unit_id: unit.id, tenant_id: tenant.id,
+        start_date: r.start_date, end_date: endDate,
+        rent_amount: r.rent_amount, cycle: r.cycle,
+        installments_count: r.installments_count, deposit: r.deposit,
+        status: 'active', notes: r.notes, calendar: r.calendar,
+        opening_paid: r.opening_paid,
+      });
+      contractKeys.add(cKey);
+      created.contracts++;
+    }
+    await audit(req, 'import', null, 'create', { created, skipped: skipped.length });
+    await takeSnapshot('auto');
+    res.json({ ok: true, created, skipped });
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 app.post('/api/import', auth, adminOnly, async (req, res) => {
