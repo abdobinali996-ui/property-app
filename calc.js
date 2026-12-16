@@ -497,5 +497,5 @@ module.exports = {
   installmentCoverage, installmentBalanceForPayment, installmentPeriod,
   paymentPurpose, isRentPayment, isOfficePayment, isDepositPayment, isInsurancePayment, isHeldPayment, paymentEffDate, rentPayments, OFFICE_PURPOSE,
   openingAmount, openingPayment, scheduledIncrease,
-  normalizeOwnerName,
+  normalizeOwnerName, hijriToGregorian, gregToHijriParts, stepMonths,
 };
