@@ -484,7 +484,7 @@ async function viewDashboard() {
       <div class="section-head"><h3>⚠️ قائمة المتأخرين</h3><button class="btn primary" onclick="paymentForm()">+ إضافة سند قبض</button></div>
       ${d.arrears_list.length ? `<div class="table-wrap"><table><tr><th>المستأجر</th><th>الوحدة</th><th>العقار</th><th>المتأخرات</th><th></th></tr>
         ${d.arrears_list.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td><td class="arrears">${money(r.arrears)}</td>
-        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${reminderBtn(r.tenant_id, r.arrears)}</td></tr>`).join('')}</table></div>`
+        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${reminderBtn(r.tenant_id, r.arrears)} <button class="btn small" onclick="letterForm(${r.contract_id}, null, false, 'demand')">📄 إشعار مطالبة</button></td></tr>`).join('')}</table></div>`
       : '<p class="muted">لا توجد متأخرات — ممتاز 🎉</p>'}
     </div>
 
@@ -1103,7 +1103,7 @@ const LETTER_REASONS = {
 const LETTER_SIG = { ar: 'إدارة المكتب', en: 'The Management', ur: 'دفتر انتظامیہ', bn: 'ব্যবস্থাপনা' };
 const LETTER_SIGN_LABEL = { ar: 'التوقيع', en: 'Signature', ur: 'دستخط', bn: 'স্বাক্ষর' };
 const LETTER_STAMP_LABEL = { ar: 'الختم', en: 'Stamp', ur: 'مہر', bn: 'সিল' };
-const LETTER_TYPE_LABELS = { renewal: 'نهاية إيجار وزيادة عند التجديد', increase: 'زيادة القيمة الإيجارية', eviction: 'إخلاء الوحدة', clearance: 'إخلاء طرف — إقرار المستأجر', mgmt: 'عقد إدارة أملاك' };
+const LETTER_TYPE_LABELS = { renewal: 'نهاية إيجار وزيادة عند التجديد', increase: 'زيادة القيمة الإيجارية', eviction: 'إخلاء الوحدة', clearance: 'إخلاء طرف — إقرار المستأجر', mgmt: 'عقد إدارة أملاك', demand: 'إشعار مطالبة بالسداد' };
 // تحديث 76: توقيع المستأجر وتاريخه في ذيل إقرار إخلاء الطرف (يوقّع المستأجر لا المكتب)
 const LETTER_TENANT_SIG_LABEL = { ar: 'توقيع المستأجر', en: "Tenant's signature", ur: 'کرایہ دار کے دستخط', bn: 'ভাড়াটিয়ার স্বাক্ষর' };
 const LETTER_DATE_LABEL = { ar: 'التاريخ', en: 'Date', ur: 'تاریخ', bn: 'তারিখ' };
@@ -1198,6 +1198,64 @@ function letterText(lang, type, d) {
     return { title: 'إقرار إخلاء وحدة وتعهد بسداد المستحقات', tenantSig: true, paras: [
       `أقر أنا ${d.tenantName}، مستأجر وحدة ${d.unitName} بالعقار ${d.propertyName}${locAr ? `، الكائنة ب${locAr}` : ''}، بأنني قمت بإخلاء الوحدة المشار إليها برغبة مني.`,
       `وأتعهد بسداد وتصفية كافة المستحقات المتعلقة بالوحدة من إيجار أو كهرباء أو مياه أو صيانة حتى تاريخ الإخلاء (${vacateDate}).`,
+    ] };
+  }
+  if (type === 'demand') {
+    // تحديث 116 — إشعار مطالبة بالسداد (بطلب عبده): الإيجار حلّ/يحل في
+    // تاريخ كذا، والمستحق كذا، عن فترة كذا — واتساب وخطاب مطبوع
+    const dueDate = letterDualDate(d.dueDate, lang);
+    const from = letterDualDate(d.periodFrom, lang);
+    const to = letterDualDate(d.periodTo, lang);
+    const past = d.duePast === '1';
+    const instAr = d.installmentNo ? ` (القسط رقم ${d.installmentNo})` : '';
+    const instEn = d.installmentNo ? ` (installment no. ${d.installmentNo})` : '';
+    const arrearsLine = (d.arrearsTotal && d.arrearsTotal !== d.demandAmount) ? {
+      ar: `كما نلفت عنايتكم إلى أن إجمالي المستحق عليكم حتى تاريخه يبلغ ${d.arrearsTotal} ${CUR.label}.`,
+      en: `Please also note that your total outstanding amount to date is ${d.arrearsTotal} ${CUR.code}.`,
+      ur: `براہ کرم یہ بھی نوٹ فرمائیں کہ آج تک آپ کے ذمے کل واجب الادا رقم ${d.arrearsTotal} ${CUR.label} ہے۔`,
+      bn: `অনুগ্রহ করে আরও লক্ষ্য করুন, আজ পর্যন্ত আপনার মোট বকেয়া ${d.arrearsTotal} ${CUR.label}।`,
+    }[lang] : '';
+    const channelsLine = d.paymentChannels ? {
+      ar: `قنوات السداد:\n${d.paymentChannels}`,
+      en: `Payment channels:\n${d.paymentChannels}`,
+      ur: `ادائیگی کے ذرائع:\n${d.paymentChannels}`,
+      bn: `পরিশোধের মাধ্যম:\n${d.paymentChannels}`,
+    }[lang] : '';
+    if (lang === 'en') return { title: 'Rent Payment Demand Notice', stampRow: true, paras: [
+      `Dear Mr./Ms. ${d.tenantName},`,
+      `Tenant of unit: ${d.unitName} — at property: ${d.propertyName}.`,
+      `Please be informed that the rent for the period from ${from} to ${to}${instEn} ${past ? 'became due on' : 'falls due on'} ${dueDate}, and the amount due for payment is ${d.demandAmount} ${CUR.code}.`,
+      ...(arrearsLine ? [arrearsLine] : []),
+      ...(channelsLine ? [channelsLine] : []),
+      'Please arrange payment of the amount due and contact the office to complete the payment procedures. Thank you for your cooperation.',
+      `With greetings from ${d.company}`,
+    ] };
+    if (lang === 'ur') return { title: 'کرایہ کی ادائیگی کا مطالبہ', stampRow: true, paras: [
+      `محترم ${d.tenantName} صاحب/صاحبہ،`,
+      `یونٹ (${d.unitName})، عمارت (${d.propertyName}) کے کرایہ دار۔`,
+      `آپ کو مطلع کیا جاتا ہے کہ ${from} سے ${to} تک کی مدت کا کرایہ ${dueDate} کو واجب الادا ${past ? 'ہو چکا ہے' : 'ہوگا'}، اور ادائیگی کے لیے واجب رقم ${d.demandAmount} ${CUR.label} ہے۔`,
+      ...(arrearsLine ? [arrearsLine] : []),
+      ...(channelsLine ? [channelsLine] : []),
+      'براہ کرم واجب رقم کی ادائیگی کا انتظام فرمائیں اور ادائیگی کے امور مکمل کرنے کے لیے دفتر سے رابطہ کریں۔ آپ کے تعاون کا شکریہ۔',
+      `${d.company} کی جانب سے نیک تمناؤں کے ساتھ`,
+    ] };
+    if (lang === 'bn') return { title: 'ভাড়া পরিশোধের দাবি নোটিশ', stampRow: true, paras: [
+      `প্রিয় জনাব/জনাবা ${d.tenantName},`,
+      `ইউনিট: ${d.unitName} — সম্পত্তি: ${d.propertyName} — এর ভাড়াটিয়া।`,
+      `আপনাকে জানানো যাচ্ছে যে, ${from} থেকে ${to} পর্যন্ত সময়ের ভাড়া ${dueDate} তারিখে ${past ? 'বকেয়া হয়েছে' : 'বকেয়া হবে'}, এবং পরিশোধযোগ্য পরিমাণ ${d.demandAmount} ${CUR.label}।`,
+      ...(arrearsLine ? [arrearsLine] : []),
+      ...(channelsLine ? [channelsLine] : []),
+      'অনুগ্রহ করে বকেয়া পরিমাণ পরিশোধের ব্যবস্থা করুন এবং পরিশোধের কাজ সম্পন্ন করতে অফিসে যোগাযোগ করুন। আপনার সহযোগিতার জন্য ধন্যবাদ।',
+      `${d.company} এর পক্ষ থেকে শুভেচ্ছাসহ`,
+    ] };
+    return { title: 'إشعار مطالبة بسداد الإيجار', stampRow: true, paras: [
+      `السيد/ السيدة: ${d.tenantName} — المحترم،`,
+      `مستأجر وحدة: ${d.unitName} — بالعقار: ${d.propertyName}.`,
+      `نفيدكم بأن إيجار الفترة من ${from} إلى ${to}${instAr} قد ${past ? 'حلّ' : 'يحلّ'} بتاريخ ${dueDate}، والمبلغ المستحق للسداد هو ${d.demandAmount} ${CUR.label}.`,
+      ...(arrearsLine ? [arrearsLine] : []),
+      ...(channelsLine ? [channelsLine] : []),
+      'نرجو التكرم بسداد المبلغ المستحق ومراجعة المكتب لإتمام إجراءات السداد، شاكرين لكم حسن تعاونكم.',
+      `مع تحيات ${d.company}`,
     ] };
   }
   if (type === 'renewal') {
@@ -1326,6 +1384,7 @@ function letterForm(contractId, editRow, forceManual, forceType) {
       <option value="eviction"${sel('eviction')}${c ? '' : ' disabled'}>إخلاء الوحدة</option>
       <option value="clearance"${sel('clearance')}>إخلاء طرف — إقرار المستأجر</option>
       <option value="mgmt"${sel('mgmt')}>عقد إدارة أملاك (بين المكتب والمالك)</option>
+      <option value="demand"${sel('demand')}${c ? '' : ' disabled'}>إشعار مطالبة بالسداد</option>
     </select></label>
     <label>تقويم إدخال التواريخ<select id="ltCal">
       <option value="gregorian" selected>ميلادي</option>
@@ -1393,6 +1452,15 @@ function letterForm(contractId, editRow, forceManual, forceType) {
       </select></label>
       <p class="muted" style="margin:-4px 0 10px">بنود العقد ثابتة من نسختك وتتجدد تلقائياً لمدة مماثلة: التزامات الطرف الأول 3 بنود ثابتة + بند رابع (نسبة خدمات المكتب) بيظهر بس لو النسبة أكبر من صفر، والتزامات الطرف الثاني 9 بنود — والمدة والنسب اللي فوق بتتركب مكانها في البنود. العقد بيطبع في صفحة واحدة وبحدود حول الصفحة.</p>
     </div>
+    <div id="ltDemand"${disp('demand')}>
+      <label>المبلغ المستحق للسداد (${esc(CUR.label)})<input id="ltDemandAmt" type="number" min="0" step="any" placeholder="مثال: 9000" value="${esc(editRow ? unformatNum(ed.demandAmount) : '')}"></label>
+      <label>تاريخ الحلول (الاستحقاق)<input id="ltDue" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.dueDate) : today)}"><span id="ltDueH" style="display:none;gap:4px;align-items:center"><input id="ltDueHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltDueHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltDueHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
+      <label>الفترة من<input id="ltPerFrom" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.periodFrom) : today)}"><span id="ltPerFromH" style="display:none;gap:4px;align-items:center"><input id="ltPerFromHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltPerFromHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltPerFromHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
+      <label>الفترة إلى<input id="ltPerTo" type="date" value="${esc(editRow ? ddmmyyyyToIso(ed.periodTo) : today)}"><span id="ltPerToH" style="display:none;gap:4px;align-items:center"><input id="ltPerToHd" type="number" min="1" max="30" placeholder="اليوم" style="width:70px"><select id="ltPerToHm">${HIJRI_MONTHS.map((mn, i) => `<option value="${i + 1}">${mn}</option>`).join('')}</select><input id="ltPerToHy" type="number" min="1300" max="1600" placeholder="السنة" style="width:90px"></span></label>
+      <label>رقم القسط (اختياري)<input id="ltInstNo" type="number" min="1" step="1" placeholder="مثال: 3" value="${esc(editRow ? (ed.installmentNo || '') : '')}"></label>
+      <label>قنوات السداد (كل قناة في سطر — بتتملى من الإعدادات)<textarea id="ltChannels" rows="3" placeholder="مثال: تحويل بنكي — آيبان SA00...">${esc(editRow ? (ed.paymentChannels || '') : ((CACHE.settings || {}).payment_channels || 'نقداً\nشيك\nتحويل بنكي'))}</textarea></label>
+      <p class="muted" style="margin:-4px 0 10px">الحقول بتتملى تلقائياً من القسط التالي غير المسدد في العقد — عدّلها لو عايز تطالب بمبلغ أو فترة مختلفة. الإشعار بيطلع واتساب نصي وخطاب مطبوع، وبيتحفظ في الخطابات.</p>
+    </div>
     <label id="ltLangsLabel">لغات إضافية مع العربية (تقدر تختار أكتر من لغة)</label>
     <div id="ltLangsRow" style="display:flex;gap:16px;flex-wrap:wrap;margin:4px 0 10px">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ltLangEn" style="width:auto"${chk('en')}> English</label>
@@ -1410,6 +1478,7 @@ function letterForm(contractId, editRow, forceManual, forceType) {
     $('#ltEviction').classList.toggle('hidden', v !== 'eviction');
     $('#ltClearance').classList.toggle('hidden', v !== 'clearance');
     $('#ltMgmt').classList.toggle('hidden', v !== 'mgmt');
+    $('#ltDemand').classList.toggle('hidden', v !== 'demand');
     // تحديث 79: عقد الإدارة عربي فقط — إخفاء اختيار اللغات الإضافية عند اختياره
     const lgL = document.getElementById('ltLangsLabel'), lgR = document.getElementById('ltLangsRow');
     if (lgL) lgL.classList.toggle('hidden', v === 'mgmt');
@@ -1445,7 +1514,28 @@ function letterForm(contractId, editRow, forceManual, forceType) {
     if (hd && hm && hy) { hd.value = hp.d; hm.value = hp.m; hy.value = hp.y; }
   });
   // تقويم إدخال التواريخ: التبديل بين الميلادي والهجري مع مزامنة القيم بينهما
-  const ltPairs = [['ltEnd', 'ltEnd'], ['ltFrom', 'ltFrom'], ['ltDate', 'ltDate'], ['ltClrDate', 'ltClrDate'], ['ltDeedDate', 'ltDeedDate']];
+  const ltPairs = [['ltEnd', 'ltEnd'], ['ltFrom', 'ltFrom'], ['ltDate', 'ltDate'], ['ltClrDate', 'ltClrDate'], ['ltDeedDate', 'ltDeedDate'], ['ltDue', 'ltDue'], ['ltPerFrom', 'ltPerFrom'], ['ltPerTo', 'ltPerTo']];
+  // تحديث 116: تعبئة إشعار المطالبة تلقائياً من القسط التالي غير المسدد
+  if (c && !editRow) {
+    api(`/api/tenants/${c.tenant_id}/profile`).then((prof) => {
+      const cc = (prof.contracts || []).find((x) => x.id === c.id);
+      const nu = cc && cc.next_unpaid;
+      if (!nu) return;
+      const amt = document.getElementById('ltDemandAmt');
+      if (amt && !amt.value) amt.value = nu.remaining;
+      const due = document.getElementById('ltDue');
+      if (due && nu.due_date) due.value = nu.due_date;
+      const pf = document.getElementById('ltPerFrom');
+      if (pf && nu.due_date) pf.value = nu.due_date;
+      const pt = document.getElementById('ltPerTo');
+      if (pt && nu.due_date) {
+        const months = { monthly: 1, quarterly: 3, semiannual: 6, annual: 12 }[c.cycle] || 1;
+        pt.value = addDaysStr(addMonthsStr(nu.due_date, months), -1);
+      }
+      const inst = document.getElementById('ltInstNo');
+      if (inst && !inst.value && nu.index) inst.value = nu.index;
+    }).catch(() => {});
+  }
   const ltSyncH = (dateId, p) => { const iso = document.getElementById(dateId).value; if (!iso) return; const hp = isoToHijriParts(iso); document.getElementById(p + 'Hd').value = hp.d; document.getElementById(p + 'Hm').value = hp.m; document.getElementById(p + 'Hy').value = hp.y; };
   const ltSyncG = (dateId, p) => { const iso = hijriToIso(document.getElementById(p + 'Hy').value, document.getElementById(p + 'Hm').value, document.getElementById(p + 'Hd').value); if (iso) document.getElementById(dateId).value = iso; };
   $('#ltCal').addEventListener('change', (e) => {
@@ -1468,7 +1558,7 @@ function renderLetterDoc(type, lang2Csv, d, s) {
     // تحديث 79: نفس التمييز لاسم المالك والعقار في عقد إدارة الأملاك
     const boldVals = type === 'clearance' ? [d.tenantName, d.unitName, d.propertyName].map((v) => String(v || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
       : type === 'mgmt' ? [d.ownerName, d.propertyName].map((v) => String(v || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length) : [];
-    const paraHtml = (p) => { let h = esc(p); for (const v of boldVals) h = h.split(esc(v)).join(`<strong>${esc(v)}</strong>`); return h; };
+    const paraHtml = (p) => { let h = esc(p).replace(/\n/g, '<br>'); for (const v of boldVals) h = h.split(esc(v)).join(`<strong>${esc(v)}</strong>`); return h; };
     const footer = L.dualSig
       ? `<div class="letter-stamp-row" style="justify-content:space-between;gap:28px"><div>الطرف الأول (المالك)<br>الاسم: <strong>${esc(d.ownerName || '')}</strong><br>رقم الهوية: ${esc(d.ownerId || '')}<br>التوقيع: ____________</div><div>الطرف الثاني (المكتب)<br>الاسم: ${esc(s.company_name || d.company || '')}<br><br>التوقيع: ____________</div></div>`
       : L.tenantSig
@@ -1518,6 +1608,7 @@ async function showLetter(contractId) {
   const prop = c ? ((CACHE.properties || []).find((p) => p.id === c.property_id) || {}) : {};
   const newVal = type === 'renewal' ? $('#ltNewR').value : (type === 'increase' ? $('#ltNew').value : '');
   if ((type === 'renewal' || type === 'increase') && !(Number(newVal) > 0)) { alert('من فضلك أدخل قيمة الإيجار السنوية الجديدة أولاً'); return; }
+  if (type === 'demand' && !(Number(document.getElementById('ltDemandAmt').value) > 0)) { alert('من فضلك أدخل المبلغ المستحق للسداد أولاً'); return; }
   const d = {
     tenantName: manual ? document.getElementById('ltMName').value.trim() : (c ? c.tenant_name : ''),
     unitName: manual ? document.getElementById('ltMUnit').value.trim() : (c ? c.unit_name : ''),
@@ -1550,6 +1641,15 @@ async function showLetter(contractId) {
     propertyId: isMgmt ? document.getElementById('ltMgmtPropSel').value : '',
     durationYears: isMgmt ? document.getElementById('ltMgmtYears').value : '',
     durationLabel: isMgmt ? ({ '1': 'سنة هجرية واحدة', '2': 'سنتان هجريتان', '3': 'ثلاث سنوات هجرية', '4': 'أربع سنوات هجرية', '5': 'خمس سنوات هجرية' })[document.getElementById('ltMgmtYears').value] || 'سنة هجرية واحدة' : '',
+    // تحديث 116: بيانات إشعار المطالبة — المبلغ والحلول والفترة وقنوات السداد
+    demandAmount: type === 'demand' ? fmtN(document.getElementById('ltDemandAmt').value) : '',
+    dueDate: type === 'demand' ? fmtGregFull(ltDateIso('ltDue', 'ltDue')) : '',
+    duePast: type === 'demand' ? ((ltDateIso('ltDue', 'ltDue') || '') <= todayStr() ? '1' : '') : '',
+    periodFrom: type === 'demand' ? fmtGregFull(ltDateIso('ltPerFrom', 'ltPerFrom')) : '',
+    periodTo: type === 'demand' ? fmtGregFull(ltDateIso('ltPerTo', 'ltPerTo')) : '',
+    installmentNo: type === 'demand' ? document.getElementById('ltInstNo').value.trim() : '',
+    paymentChannels: type === 'demand' ? document.getElementById('ltChannels').value.trim() : '',
+    arrearsTotal: type === 'demand' && c && Number(c.arrears) > 0 ? fmtN(c.arrears) : '',
   };
   const doc = renderLetterDoc(type, lang2, d, s);
   const waText = letterPlainText(type, lang2, d, s);
@@ -1580,9 +1680,10 @@ async function showLetter(contractId) {
     } catch (e) { savedNote = '<p class="error" style="font-size:12px">تعذّر حفظ الخطاب (ظهر لك للطباعة والإرسال فقط).</p>'; }
   }
   const waBtn = `<button class="btn" onclick="shareDocPdf()">📤 إرسال الخطاب PDF واتساب</button>`;
+  const waTextBtn = (type === 'demand' && t.phone) ? `<a class="btn" style="text-align:center;text-decoration:none;line-height:2" href="${reminderLink(t.phone, waText)}" target="_blank" rel="noopener">💬 إرسال الإشعار واتساب (نص)</a>` : '';
   setDocPdf(`خطاب-${(c ? c.tenant_name : (d.tenantName || d.ownerName)) || 'مستأجر'}.pdf`, t.phone || d.ownerPhone || '');
   openModal(LETTER_TYPE_LABELS[type] || 'خطاب للمستأجر', doc + `
-    <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waBtn}</div>${savedNote}`);
+    <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waTextBtn}${waBtn}</div>${savedNote}`);
   $('#printArea').innerHTML = doc;
 }
 // ---------------- الخطابات المحفوظة ----------------
@@ -1634,9 +1735,10 @@ async function showSavedLetter(id) {
   const doc = renderLetterDoc(r.type, r.lang2 || '', d, s);
   const t = (CACHE.tenants || []).find((x) => x.id === Number(r.tenant_id)) || {};
   const waBtn = `<button class="btn" onclick="shareDocPdf()">📤 إرسال الخطاب PDF واتساب</button>`;
+  const waTextBtn = (r.type === 'demand' && t.phone) ? `<a class="btn" style="text-align:center;text-decoration:none;line-height:2" href="${reminderLink(t.phone, letterPlainText(r.type, r.lang2 || '', d, s))}" target="_blank" rel="noopener">💬 إرسال الإشعار واتساب (نص)</a>` : '';
   setDocPdf(`خطاب-رقم-${r.id}.pdf`, t.phone || d.ownerPhone || '');
   openModal(`خطاب محفوظ رقم ${r.id} — ${esc(LETTER_TYPE_LABELS[r.type] || '')}`, doc + `
-    <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waBtn}</div>`);
+    <div class="form-actions" style="margin-top:12px"><button class="btn primary" onclick="printStatement()">🖨️ معاينة وطباعة</button>${waTextBtn}${waBtn}</div>`);
   $('#printArea').innerHTML = doc;
 }
 // تحديث 73: تنفيذ الإخلاء فعلياً من خطاب الإخلاء المحفوظ — إنهاء العقد + أرشفة الخطاب + تنبيه التأمين المحتجَز
@@ -3735,6 +3837,7 @@ async function viewSettings() {
         <label>العنوان<input name="company_address" value="${esc(s.company_address || '')}" placeholder="مثال: الرياض — حي الشميسي، شارع ..."></label>
         <label>أرقام الهواتف<input name="company_phones" value="${esc(s.company_phones || '')}" placeholder="مثال: 05xxxxxxxx — 011xxxxxxx"></label>
         <label>بيانات إضافية (سجل تجاري / رقم ضريبي…)<input name="company_extra" value="${esc(s.company_extra || '')}" placeholder="مثال: س.ت 1010xxxxxx"></label>
+        <label>قنوات السداد (تظهر في إشعار المطالبة بالسداد — كل قناة في سطر)<textarea name="payment_channels" rows="3" placeholder="مثال: تحويل بنكي — بنك الراجحي — آيبان SA00 0000 0000 0000 0000 0000&#10;نقداً أو شبكة في المكتب">${esc(s.payment_channels || '')}</textarea></label>
         <label>البلد (العملة والمنطقة الزمنية)<select name="country">
           <option value="sa" ${s.country !== 'eg' ? 'selected' : ''}>السعودية — ريال سعودي (ر.س)</option>
           <option value="eg" ${s.country === 'eg' ? 'selected' : ''}>مصر — جنيه مصري (ج.م)</option>
