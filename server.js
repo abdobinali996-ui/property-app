@@ -617,7 +617,13 @@ app.post('/api/payments', auth, async (req, res) => {
     if (remDueDate && !/^\d{4}-\d{2}-\d{2}$/.test(remDueDate)) {
       return res.status(400).json({ error: 'تاريخ سداد الباقي غير صالح' });
     }
-    const purpose = noContract ? ncPurpose
+    // سند مفتوح (تحديث 118 — بطلب عبده): بيان حر في purpose_label وتصنيف
+    // حسابي في purpose — خدمات بلا عقد مثلاً تتسمع في المحصّل ورصيد
+    // المكتب ولا تظهر في كشف مالك، وإيجار على عقد ينقص المتأخرات
+    const purposeLabel = String(body.purpose_label || '').trim().slice(0, 200);
+    const openPurposes = ['إيجار', 'خدمات', 'مياه', 'كهرباء', 'أخرى'];
+    const purpose = noContract
+      ? (purposeLabel && openPurposes.includes(body.purpose) ? body.purpose : ncPurpose)
       : (calc.PAYMENT_PURPOSES.includes(body.purpose) && body.purpose !== 'تصفية إيجار' && body.purpose !== 'عربون' ? body.purpose : 'إيجار');
     const contract = noContract ? null : await db.get('contracts', Number(body.contract_id));
     // رقم القسط الصريح: لدفعات الإيجار فقط وضمن عدد أقساط العقد، وإلا null (تلقائي)
@@ -655,6 +661,7 @@ app.post('/api/payments', auth, async (req, res) => {
       method_date: methodDate,
       remaining_due_date: purpose === 'إيجار' ? remDueDate : null,
       purpose,
+      purpose_label: purposeLabel,
       notes: body.notes || '',
       period_from: periodFrom,
       period_to: periodTo,
