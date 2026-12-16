@@ -493,7 +493,7 @@ async function viewDashboard() {
       ${d.upcoming_installments && d.upcoming_installments.length ? `<div class="table-wrap"><table><tr><th>المستأجر</th><th>الوحدة</th><th>العقار</th><th>تاريخ الاستحقاق</th><th>قيمة القسط</th><th>المتبقي منه</th><th></th></tr>
         ${d.upcoming_installments.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td><td>${esc(r.due_date)}</td>
         <td class="money">${money(r.amount)}</td><td>${money(r.remaining)}</td>
-        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${upcomingReminderBtn(r.tenant_id, r.contract_id)}</td></tr>`).join('')}</table></div>`
+        <td><button class="btn small primary" onclick="paymentForm(${r.contract_id})">تسجيل دفعة</button> ${upcomingReminderBtn(r.tenant_id, r.contract_id)} <button class="btn small" onclick="letterForm(${r.contract_id}, null, false, 'demand')">📄 إشعار مطالبة</button></td></tr>`).join('')}</table></div>`
       : '<p class="muted">لا توجد أقساط قادمة خلال 10 أيام</p>'}
     </div>
 
