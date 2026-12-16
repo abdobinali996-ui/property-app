@@ -458,6 +458,8 @@ async function viewDashboard() {
       <div class="card good" style="cursor:pointer" onclick="showCollectedYearDetails()" title="اضغط لعرض محصّل العام شهر بشهر ثم حسب طريقة الدفع"><div class="lbl">المحصّل هذا العام <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_this_year ?? 0)}</div></div>
       <div class="card" style="cursor:pointer" onclick="showEjarOwnerDetails()" title="اضغط لعرض سندات منصة إيجار — لحساب المالك"><div class="lbl">منصة إيجار — لحساب المالك <span class="muted">(منفصل — اضغط للتفاصيل)</span></div><div class="num">${money(d.ejar_owner_this_month ?? 0)}</div><div class="muted">هذا الشهر · اليوم: ${money(d.ejar_owner_today ?? 0)} · هذا العام: ${money(d.ejar_owner_this_year ?? 0)} — لا يدخل في إجماليات المحصّل</div></div>
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المستحق والمتأخر عند كل مستأجر"><div class="lbl">المستحق هذا الشهر <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.due_this_month)}</div></div>
+      <div class="card" style="cursor:pointer" onclick="showDueDuringMonthDetails()" title="اضغط لعرض أقساط الشهر عند كل مستأجر"><div class="lbl">المستحق خلال الشهر <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.due_during_month_total ?? 0)}</div><div class="muted">المتبقي منه: ${money(d.due_during_month_remaining ?? 0)} · ${d.due_during_month_count ?? 0} عقد له قسط هذا الشهر</div></div>
+      <div class="card good" style="cursor:pointer" onclick="showCollectedPreviousYearsDetails()" title="اضغط لعرض محصّل كل سنة سابقة"><div class="lbl">المحصّل خلال الأعوام السابقة <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.collected_previous_years ?? 0)}</div><div class="muted">${(d.collected_previous_years_by_year || []).length ? `يشمل ${(d.collected_previous_years_by_year || []).map((y) => y.year).join('، ')}` : 'لا توجد تحصيلات قبل هذا العام'}</div></div>
       <div class="card warn" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض المتأخرات عند كل مستأجر"><div class="lbl">إجمالي المتأخرات <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_arrears)}</div></div>
       <div class="card" style="cursor:pointer" onclick="showDuesDetails()" title="اضغط لعرض التفاصيل عند كل مستأجر"><div class="lbl">إجمالي الباقي (من كل العقود) <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${money(d.total_remaining ?? 0)}</div></div>
       <div class="card ${remOverdue ? 'warn' : ''}" style="cursor:pointer" onclick="showRemainingDueDetails()" title="اضغط لعرض مواعيد سداد الباقي عند كل مستأجر"><div class="lbl">تواريخ سداد الباقي <span class="muted">(اضغط للتفاصيل)</span></div><div class="num">${remDueList.length} مستأجر</div><div class="muted">${remDueList.length ? `أقرب موعد: ${esc(fmtHijriFull(remDueList[0].due_date))}${remOverdue ? ` · منها ${remOverdue} متأخر` : ''}` : 'لا يوجد باقي غير مسدد'}</div></div>
@@ -541,6 +543,39 @@ async function showDuesDetails() {
     </table></div>
     <p class="muted">القائمة تشمل كل المستأجرين بعقود سارية. «المستحق عليه الآن» = أقساط بدأ موعدها ولم تُدفع. «القسط القادم» = أول قسط غير مسدد بالكامل وموعد استحقاقه.</p>`
     : '<p class="muted">لا توجد عقود سارية حالياً.</p>');
+}
+
+// تفصيل «المستحق خلال الشهر» (تحديث 115 — بطلب عبده): أقساط الشهر نفسه
+// عند كل مستأجر، إجماليها والمتبقي منها بعد مدفوعات إيجار الشهر
+async function showDueDuringMonthDetails() {
+  const d = await getDashboard();
+  const rows = (d.dues_list || []).filter((r) => Number(r.due_this_month) > 0)
+    .sort((a, b) => (Number(b.due_remaining) || 0) - (Number(a.due_remaining) || 0));
+  openModal('المستحق خلال الشهر — عند مين؟', rows.length ? `
+    <div class="table-wrap"><table>
+      <tr><th>المستأجر</th><th>الوحدة</th><th>العقار</th><th>مستحق الشهر</th><th>المتبقي منه</th><th></th></tr>
+      ${rows.map((r) => `<tr><td>${esc(r.tenant_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.property_name)}</td>
+        <td><strong>${money(r.due_this_month)}</strong></td>
+        <td class="${r.due_remaining > 0 ? 'arrears' : ''}">${r.due_remaining > 0 ? money(r.due_remaining) : 'مسدد ✓'}</td>
+        <td><button class="btn small primary" onclick="closeModal(); paymentForm(${r.contract_id})">تسجيل دفعة</button></td></tr>`).join('')}
+      <tr><td colspan="3"><strong>الإجمالي</strong></td><td><strong>${money(d.due_during_month_total ?? 0)}</strong></td><td class="arrears"><strong>${money(d.due_during_month_remaining ?? 0)}</strong></td><td></td></tr>
+    </table></div>
+    <p class="muted">«مستحق الشهر» = الأقساط التي يقع استحقاقها داخل الشهر الحالي. «المتبقي منه» = بعد مدفوعات إيجار هذا الشهر.</p>`
+    : '<p class="muted">لا توجد أقساط مستحقة خلال هذا الشهر.</p>');
+}
+
+// تفصيل «المحصّل خلال الأعوام السابقة» (تحديث 115 — بطلب عبده): كل سنة لوحدها
+async function showCollectedPreviousYearsDetails() {
+  const d = await getDashboard();
+  const years = d.collected_previous_years_by_year || [];
+  openModal('المحصّل خلال الأعوام السابقة — سنة بسنة', years.length ? `
+    <div class="table-wrap"><table>
+      <tr><th>السنة</th><th>عدد السندات</th><th>المبلغ</th></tr>
+      ${years.map((y) => `<tr><td><strong>${esc(y.year)}</strong></td><td>${y.count}</td><td class="money"><strong>${money(y.total)}</strong></td></tr>`).join('')}
+      <tr><td><strong>الإجمالي</strong></td><td><strong>${years.reduce((s, y) => s + y.count, 0)}</strong></td><td class="money"><strong>${money(d.collected_previous_years ?? 0)}</strong></td></tr>
+    </table></div>
+    <p class="muted">بنفس منطق المحصّل: تاريخ العملية، والأموال المحتجَزة (عربون/تأمين) ومنصة إيجار لحساب المالك مستثناة.</p>`
+    : '<p class="muted">لا توجد تحصيلات قبل هذا العام بعد.</p>');
 }
 
 // تفصيل «المحصّل اليوم» عند الضغط على بطاقته — نفس أقسام الشهر (تحديث 72)
@@ -3814,6 +3849,15 @@ async function viewBackup() {
       </div>
     </div>
     <div class="section">
+      <h3>📥 استيراد العقود من إكسل (تفعيل عميل جديد)</h3>
+      <p class="muted">نزّل القالب، املأ صفاً لكل عقد (العقار والوحدة والمستأجر يُنشأون تلقائياً)، ثم ارفع الملف. ستظهر معاينة بالأخطاء قبل أي حفظ، ولن يُستورد إلا الصفوف السليمة.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="btn" onclick="downloadImportTemplate()">⬇️ تنزيل قالب الاستيراد</button>
+        <label style="margin:0">رفع ملف إكسل:<input type="file" id="excelImportFile" accept=".xlsx" style="width:auto"></label>
+      </div>
+      <p class="error" id="excelImportMsg"></p>
+    </div>
+    <div class="section">
       <h3>نسخة احتياطية كاملة (JSON)</h3>
       <p class="muted">ملف واحد فيه كل بيانات النظام. احتفظ به في مكان آمن، ويمكنك استرجاعه في أي وقت.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -3833,6 +3877,57 @@ async function viewBackup() {
       <div id="backupsList"><p class="muted">جارٍ التحميل…</p></div>
     </div>`;
   loadBackupsList();
+  $('#excelImportFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const msg = $('#excelImportMsg');
+    msg.style.color = '';
+    msg.textContent = 'جارٍ قراءة الملف…';
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const prev = await api('/api/import-excel', { method: 'POST', body: JSON.stringify({ data_base64: b64, mode: 'preview' }) });
+      msg.textContent = '';
+      const cycleLabels = { monthly: 'شهري', quarterly: 'ربع سنوي', semiannual: 'نصف سنوي', annual: 'سنوي' };
+      openModal('معاينة استيراد إكسل', `
+        <p class="muted">الملف فيه ${prev.total} صف: <strong>${prev.valid.length} سليم</strong> سيُستورد، و${prev.invalid.length} به أخطاء سيُتخطى. لم يُحفظ شيء بعد.</p>
+        ${prev.valid.length ? `<div class="table-wrap" style="max-height:300px;overflow:auto"><table>
+          <tr><th>الصف</th><th>العقار</th><th>الوحدة</th><th>المستأجر</th><th>البداية</th><th>الإيجار الكلي</th><th>الدورة</th></tr>
+          ${prev.valid.map((r) => `<tr><td>${r.row_no}</td><td>${esc(r.property_name)}</td><td>${esc(r.unit_name)}</td><td>${esc(r.tenant_name)}</td><td>${esc(r.start_date || '')}${r.calendar === 'hijri' ? ' (هجري)' : ''}</td><td>${money(r.rent_amount)}</td><td>${cycleLabels[r.cycle] || r.cycle}</td></tr>`).join('')}
+        </table></div>` : ''}
+        ${prev.invalid.length ? `<p class="error">صفوف بها أخطاء لن تُستورد:</p>
+          <ul style="margin:0 0 10px;padding-inline-start:20px">${prev.invalid.map((r) => `<li>الصف ${r.row_no}${r.tenant_name ? ` (${esc(r.tenant_name)})` : ''}: ${esc(r.errors.join('؛ '))}</li>`).join('')}</ul>` : ''}
+        <div class="form-actions">
+          <button class="btn primary" id="excelImportConfirm" ${prev.valid.length ? '' : 'disabled'}>✅ استيراد ${prev.valid.length} عقد</button>
+          <button class="btn" type="button" onclick="closeModal()">إلغاء</button>
+        </div>
+        <p class="error" id="excelImportModalMsg"></p>`);
+      const confirmBtn = $('#excelImportConfirm');
+      if (confirmBtn) confirmBtn.addEventListener('click', async () => {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'جارٍ الاستيراد…';
+        try {
+          const r = await api('/api/import-excel', { method: 'POST', body: JSON.stringify({ data_base64: b64, mode: 'import' }) });
+          closeModal();
+          const m2 = $('#excelImportMsg');
+          if (m2) {
+            m2.style.color = 'var(--ok)';
+            m2.textContent = `تم الاستيراد ✅ عقود جديدة: ${r.created.contracts}، عقارات: ${r.created.properties}، وحدات: ${r.created.units}، مستأجرون: ${r.created.tenants}${r.skipped.length ? ` — تُخطي ${r.skipped.length} صف (أخطاء أو تكرار)` : ''}`;
+          }
+          refreshCache(true).catch(() => {});
+        } catch (err) {
+          const mm = $('#excelImportModalMsg');
+          if (mm) mm.textContent = 'فشل الاستيراد: ' + err.message;
+          confirmBtn.disabled = false;
+        }
+      });
+    } catch (err) { msg.textContent = 'فشل قراءة الملف: ' + err.message; }
+  });
   $('#importFile').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -3845,6 +3940,12 @@ async function viewBackup() {
       render();
     } catch (err) { $('#importMsg').textContent = 'فشل الاسترجاع: ' + err.message; }
   });
+}
+function downloadImportTemplate() {
+  const a = document.createElement('a');
+  a.href = `/api/import-template.xlsx?token=${encodeURIComponent(sessionStorage.getItem('pm_token') || '')}`;
+  a.download = 'قالب-استيراد-العقود.xlsx';
+  a.click();
 }
 function downloadCsv(table) {
   const a = document.createElement('a');
