@@ -3043,9 +3043,9 @@ async function showReceipt(paymentId, justCreated = false) {
   // (تحديث 92): محسوب من القسط، ويظهر فقط حين يكون الباقي «باقي»
   // (تحديث 101 — بطلب عبده: «وتاريخ الدفعه القادمه خليها زي ما كانت»)
   const manualDueRow = (p.remaining_due_date && r.installment_balance)
-    ? `<tr><td>تاريخ سداد الباقي</td><td>${esc(fmtHijriFull(p.remaining_due_date))} (الموافق ${esc(fmtGregFull(p.remaining_due_date))} م)</td></tr>` : '';
+    ? `<tr><td>تاريخ سداد الباقي</td><td style="white-space:nowrap;font-size:13px">${esc(fmtHijriFull(p.remaining_due_date))} (الموافق ${esc(fmtGregFull(p.remaining_due_date))} م)</td></tr>` : '';
   const nextDueRow = (r.installment_balance && r.installment_balance.status === 'باقي')
-    ? `<tr><td>تستحق الدفعة التالية في</td><td>${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : '';
+    ? `<tr><td>تستحق الدفعة التالية في</td><td style="white-space:nowrap;font-size:13px">${esc(fmtHijriFull(r.installment_balance.due_date))} (الموافق ${esc(fmtGregFull(r.installment_balance.due_date))} م)</td></tr>` : '';
   const html = `
     <div class="receipt-doc">
       ${companyHeader(r.settings)}
@@ -3062,7 +3062,7 @@ async function showReceipt(paymentId, justCreated = false) {
         ${r.tenant && r.tenant.id_number ? `<tr><td>رقم الهوية</td><td>${esc(r.tenant.id_number)}</td></tr>` : ''}
         ${propUnitRow}
         ${['تأمين', 'خدمات', 'عربون'].includes(p.purpose || '') && r.property && r.property.owner_name ? `<tr><td>مالك الوحدة</td><td>${esc(r.property.owner_name)}</td></tr>` : ''}
-        ${p.period_from && p.period_to && (p.purpose || '') !== 'تأمين' ? `<tr><td>الفترة</td><td>من ${esc(fmtHijriFull(p.period_from))} (الموافق ${esc(fmtGregFull(p.period_from))} م)<br>إلى ${esc(fmtHijriFull(p.period_to))} (الموافق ${esc(fmtGregFull(p.period_to))} م)</td></tr>` : ''}
+        ${p.period_from && p.period_to && (p.purpose || '') !== 'تأمين' ? `<tr><td>الفترة</td><td style="white-space:nowrap;font-size:13px">من ${esc(fmtHijriFull(p.period_from))} (الموافق ${esc(fmtGregFull(p.period_from))} م)<br>إلى ${esc(fmtHijriFull(p.period_to))} (الموافق ${esc(fmtGregFull(p.period_to))} م)</td></tr>` : ''}
         ${isRent && r.tenant && r.tenant.contract_no ? `<tr><td>رقم العقد</td><td><strong>${esc(r.tenant.contract_no)}</strong></td></tr>` : ''}
         <tr><td>المبلغ المستلم</td><td><strong>${money(p.amount)}</strong></td></tr>
         <tr><td>طريقة الدفع</td><td>${esc(p.method)}${p.method_date ? ` — تاريخ العملية: ${esc(String(p.method_date).slice(0, 10))}` : ''}</td></tr>
